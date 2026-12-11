@@ -37,6 +37,10 @@ export const getCropDiaryEntries = async (): Promise<CropDiaryEntry[]> => {
         return res.data as CropDiaryEntry[];
       }
     }
+    if (!isSupabaseConfigured && !isApiConfigured) {
+      const raw = localStorage.getItem('agri_user_diary_entries');
+      return raw ? (JSON.parse(raw) as CropDiaryEntry[]) : [];
+    }
   } catch (err) {
     console.warn('Unable to load live crop diary entries:', err);
   }
@@ -68,6 +72,9 @@ export const saveCropDiaryEntry = async (entry: Partial<CropDiaryEntry>): Promis
     if (error) throw new Error(error.message);
   } else if (isApiConfigured) {
     await api.post('/farmer/diary', newEntry);
+  } else {
+    const existing: CropDiaryEntry[] = JSON.parse(localStorage.getItem('agri_user_diary_entries') || '[]');
+    localStorage.setItem('agri_user_diary_entries', JSON.stringify([newEntry, ...existing]));
   }
 
   return newEntry;

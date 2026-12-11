@@ -81,6 +81,82 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const STORAGE_USER_KEY = 'agri_active_user';
 const STORAGE_TOKEN_KEY = 'agri_token';
+const ACCOUNTS_STORAGE_KEY = 'agri_registered_accounts_v2';
+const SESSIONS_STORAGE_KEY = 'agri_active_sessions_v2';
+
+interface StoredAccount {
+  profile: UserProfile;
+  saltHex: string;
+  hashHex: string;
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
+  const buf = new ArrayBuffer(hex.length / 2);
+  const arr = new Uint8Array(buf);
+  for (let i = 0; i < arr.length; i++) {
+    arr[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return arr;
+}
+
+async function hashPasswordPBKDF2(password: string, saltHex: string): Promise<string> {
+  const enc = new TextEncoder();
+  const keyMaterial = await window.crypto.subtle.importKey(
+    'raw',
+    enc.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await window.crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: hexToBytes(saltHex),
+      iterations: 100000,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return bytesToHex(new Uint8Array(bits));
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return bytesToHex(new Uint8Array(digest));
+}
+
+function readAccountsMap(): Record<string, StoredAccount> {
+  try {
+    const raw = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeAccountsMap(map: Record<string, StoredAccount>) {
+  localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(map));
+}
+
+function readSessionsMap(): Record<string, { userId: string; expiresAt: number }> {
+  try {
+    const raw = localStorage.getItem(SESSIONS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeSessionsMap(map: Record<string, { userId: string; expiresAt: number }>) {
+  localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(map));
+}
 
 function readStoredSession(): UserProfile | null {
   try {
@@ -123,7 +199,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Verify existing session strictly against Supabase / FastAPI on mount
   useEffect(() => {
     let active = true;
 
@@ -182,6 +257,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           } catch {
             if (active) persistSession(null, null);
           }
+        } else if (existingToken && !isSupabaseConfigured && !isApiConfigured) {
+          // Verify token digest against issued session registry (reject forged/spoofed tokens)
+          const tokenDigest = await sha256Hex(existingToken);
+          const sessions = readSessionsMap();
+          const sess = sessions[tokenDigest];
+          const storedUser = readStoredSession();
+          if (!sess || !storedUser || sess.userId !== storedUser.id || Date.now() > sess.expiresAt) {
+            if (active) persistSession(null, null);
+          }
         } else if (!existingToken && active) {
           persistSession(null, null);
         }
@@ -232,7 +316,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const login = async (email: string, password: string) => {
-    const cleanEmail = email.trim();
+    const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
       return { success: false, error: 'Email and password are required.' };
     }
@@ -297,11 +381,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: true };
       }
 
-      return {
-        success: false,
-        error:
-          'Authentication service is not configured. Configure Supabase (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) or Backend API (VITE_API_URL).',
+      // Serverless static deployment (GitHub Pages without remote VITE_API_URL / Supabase):
+      // Strict PBKDF2-SHA256 verification against registered accounts (zero default/demo users).
+      const accounts = readAccountsMap();
+      const account = accounts[cleanEmail];
+      if (!account) {
+        persistSession(null, null);
+        return {
+          success: false,
+          error: 'Invalid email or password. Please register an account first if you are new.',
+        };
+      }
+
+      const candidateHash = await hashPasswordPBKDF2(password, account.saltHex);
+      if (candidateHash !== account.hashHex) {
+        persistSession(null, null);
+        return { success: false, error: 'Invalid email or password.' };
+      }
+
+      const rawBytes = new Uint8Array(32);
+      window.crypto.getRandomValues(rawBytes);
+      const sessionToken = bytesToHex(rawBytes);
+      const tokenDigest = await sha256Hex(sessionToken);
+
+      const sessions = readSessionsMap();
+      sessions[tokenDigest] = {
+        userId: account.profile.id,
+        expiresAt: Date.now() + 24 * 60 * 60 * 1000,
       };
+      writeSessionsMap(sessions);
+
+      persistSession(account.profile, sessionToken);
+      return { success: true };
     } catch (err: any) {
       persistSession(null, null);
       const detail = err?.response?.data?.detail || err?.message || 'Authentication failed.';
@@ -315,7 +426,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!isSupabaseConfigured || !supabase) {
       return {
         success: false,
-        error: 'Google OAuth requires Supabase configuration (VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY).',
+        error: 'Google OAuth is available when Supabase environment variables are configured.',
       };
     }
     setIsLoading(true);
@@ -338,22 +449,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const register = async (data: RegisterData) => {
+    const cleanEmail = data.email.trim().toLowerCase();
     if (!data.password || data.password.length < 8) {
       return { success: false, error: 'Password must be at least 8 characters long.' };
     }
 
+    const safeRole: UserRole = data.role === 'admin' ? 'farmer' : data.role;
+
     setIsLoading(true);
     try {
-      const generatedId = generateAgriConnectID(data.role);
+      const generatedId = generateAgriConnectID(safeRole);
 
       if (isSupabaseConfigured && supabase) {
         const { data: sbData, error } = await supabase.auth.signUp({
-          email: data.email.trim(),
+          email: cleanEmail,
           password: data.password,
           options: {
             data: {
               full_name: data.full_name,
-              role: data.role,
+              role: safeRole,
               phone: data.phone,
               agriconnect_id: generatedId,
               state: data.state || '',
@@ -369,9 +483,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const newUser: UserProfile = {
             id: sbData.user.id,
             full_name: data.full_name,
-            email: data.email.trim(),
+            email: cleanEmail,
             phone: data.phone,
-            role: data.role,
+            role: safeRole,
             agriconnect_id: generatedId,
             state: data.state,
             district: data.district,
@@ -386,25 +500,60 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (isApiConfigured) {
-        const safeRole = data.role === 'admin' ? 'farmer' : data.role;
         await api.post('/auth/register', {
           full_name: data.full_name,
-          email: data.email.trim(),
+          email: cleanEmail,
           password: data.password,
           phone: data.phone || null,
           role: safeRole,
           location_city: data.district || null,
           location_state: data.state || null,
         });
-        // Authenticate right away to receive a valid signed JWT
-        return await login(data.email.trim(), data.password);
+        return await login(cleanEmail, data.password);
       }
 
-      return {
-        success: false,
-        error:
-          'Registration service is not configured. Configure Supabase (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) or Backend API (VITE_API_URL).',
+      // Serverless static Web Crypto registration (PBKDF2 salted password digest)
+      const accounts = readAccountsMap();
+      if (accounts[cleanEmail]) {
+        return { success: false, error: 'An account with this email already exists.' };
+      }
+
+      const saltBytes = new Uint8Array(16);
+      window.crypto.getRandomValues(saltBytes);
+      const saltHex = bytesToHex(saltBytes);
+      const hashHex = await hashPasswordPBKDF2(data.password, saltHex);
+
+      const newProfile: UserProfile = {
+        id: 'usr-' + bytesToHex(window.crypto.getRandomValues(new Uint8Array(8))),
+        full_name: data.full_name.trim(),
+        email: cleanEmail,
+        phone: data.phone,
+        role: safeRole,
+        agriconnect_id: generatedId,
+        state: data.state,
+        district: data.district,
+        location_city: data.district,
+        location_state: data.state,
+        taluk: data.taluk,
+        village: data.village,
+        preferred_language: data.preferred_language || 'en',
+        farm_size_acres: data.farm_size_acres,
+        soil_type: data.soil_type,
+        primary_crops: data.primary_crops,
+        skills: data.skills,
+        daily_wage: data.daily_wage,
+        company_name: data.company_name,
+        business_name: data.business_name,
+        specialization: data.specialization,
+        qualification: data.qualification,
+        livestock_types: data.livestock_types,
+        is_verified: true,
       };
+
+      accounts[cleanEmail] = { profile: newProfile, saltHex, hashHex };
+      writeAccountsMap(accounts);
+
+      return await login(cleanEmail, data.password);
     } catch (err: any) {
       const detail = err?.response?.data?.detail || err?.message || 'Registration failed.';
       return { success: false, error: detail };
@@ -415,11 +564,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const completeOnboarding = async (data: OnboardingData) => {
     if (!user) return { success: false, error: 'Not authenticated.' };
-    const generatedId = user.agriconnect_id || generateAgriConnectID(data.role);
+    const generatedId = user.agriconnect_id || generateAgriConnectID(user.role);
     const updatedUser: UserProfile = {
       ...user,
       state: data.state,
       district: data.district,
+      location_city: data.district,
+      location_state: data.state,
       taluk: data.taluk,
       village: data.village,
       preferred_language: data.preferred_language,
@@ -456,11 +607,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     setIsLoading(true);
     try {
+      const token = localStorage.getItem(STORAGE_TOKEN_KEY);
+      if (token && !isSupabaseConfigured && !isApiConfigured) {
+        const digest = await sha256Hex(token);
+        const sessions = readSessionsMap();
+        delete sessions[digest];
+        writeSessionsMap(sessions);
+      }
       if (isSupabaseConfigured && supabase) {
         await supabase.auth.signOut();
       }
     } catch {
-      // Ignore signout network failures and clear local credentials anyway
+      // Clear local session regardless
     }
     persistSession(null, null);
     setIsLoading(false);
@@ -470,7 +628,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!isSupabaseConfigured || !supabase) {
       return {
         success: false,
-        error: 'Password reset requires Supabase email service configuration.',
+        error: 'Email password recovery requires Supabase email configuration.',
       };
     }
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
@@ -484,7 +642,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user) {
       return { success: false, error: 'Authentication required.' };
     }
-    // Never elevate role from client profile update
     const { role: _ignoredRole, ...safeUpdates } = data;
     const updated = { ...user, ...safeUpdates };
 
@@ -503,12 +660,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } else if (isApiConfigured) {
       try {
-        await api.put('/settings/preferences', {
-          language: updated.preferred_language || 'en',
-          notifications_enabled: true,
+        await api.put('/auth/profile', {
+          full_name: updated.full_name,
+          phone: updated.phone,
+          location_city: updated.district || updated.location_city,
+          location_state: updated.state || updated.location_state,
+          bio: updated.bio,
         });
       } catch (err: any) {
         return { success: false, error: err?.response?.data?.detail || 'Failed to save profile to server.' };
+      }
+    } else {
+      const accounts = readAccountsMap();
+      if (accounts[user.email.toLowerCase()]) {
+        accounts[user.email.toLowerCase()].profile = updated;
+        writeAccountsMap(accounts);
       }
     }
 

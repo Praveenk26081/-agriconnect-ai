@@ -66,6 +66,11 @@ export const getFarmerFields = async (farmerId?: string): Promise<FarmField[]> =
         }));
       }
     }
+
+    if (!isSupabaseConfigured && !isApiConfigured && farmerId) {
+      const raw = localStorage.getItem(`agri_user_fields_${farmerId}`);
+      return raw ? (JSON.parse(raw) as FarmField[]) : [];
+    }
   } catch (err) {
     console.warn('Unable to fetch live farm fields:', err);
   }
@@ -102,6 +107,11 @@ export const saveFarmerField = async (field: Partial<FarmField>): Promise<FarmFi
     if (error) throw new Error(error.message);
   } else if (isApiConfigured) {
     await api.post('/farmer/crops', newField);
+  } else if (newField.farmer_id) {
+    const key = `agri_user_fields_${newField.farmer_id}`;
+    const existing: FarmField[] = JSON.parse(localStorage.getItem(key) || '[]');
+    const updated = [...existing.filter((f) => f.id !== newField.id), newField];
+    localStorage.setItem(key, JSON.stringify(updated));
   }
 
   return newField;

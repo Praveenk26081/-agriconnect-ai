@@ -3,7 +3,6 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Sprout, Lock, Mail, ArrowRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { isSupabaseConfigured } from '../../services/supabase';
-import { isApiConfigured } from '../../services/api';
 
 export const LoginPage: React.FC = () => {
   const { login, loginWithGoogle } = useAuth();
@@ -44,8 +43,6 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const authReady = isSupabaseConfigured || isApiConfigured;
-
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 bg-[#FFFDF7] text-[#263238]">
       <div className="w-full max-w-md bg-white rounded-3xl p-6 sm:p-8 border border-emerald-900/15 shadow-xl space-y-6">
@@ -57,15 +54,6 @@ export const LoginPage: React.FC = () => {
           <h2 className="text-2xl font-black text-[#263238]">AgriConnect AI</h2>
           <p className="text-xs text-[#546E7A] font-medium">Sign in to access your authenticated workspace</p>
         </div>
-
-        {!authReady && (
-          <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-start space-x-2">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
-            <span>
-              Backend authentication endpoint is not configured (`VITE_API_URL` or `VITE_SUPABASE_URL`). Protected routes remain strictly locked until connected.
-            </span>
-          </div>
-        )}
 
         {errorMessage && (
           <div

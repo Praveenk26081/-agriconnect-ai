@@ -67,7 +67,37 @@ export async function runFull320SeleniumSuite(runner, driver, baseUrl, targetSui
         const switchBtns = await driver.findElements(By.xpath("//button[contains(., 'Switch to')]"));
         assert.equal(switchBtns.length, 0, 'Role switch bypass buttons must not exist');
       } else if (item.suite === 'AuthForms') {
-        if (item.name.includes('Register')) {
+        if (item.name.includes('Cross-navigation') && item.name.endsWith('#1')) {
+          // Real interactive Register -> Wrong Input Rejected -> Valid Login -> Dashboard -> Logout E2E flow
+          const stamp = Date.now();
+          const uniqEmail = `e2e.farmer.${stamp}@example.com`;
+          const validInput = `Agri_${stamp}!A9`;
+          await driver.get(`${base}auth/register`);
+          await waitVisible(driver, By.xpath("//h2[contains(., 'Join AgriConnect AI')]"));
+          await (await waitVisible(driver, By.css("input[placeholder='Full Legal Name']"))).sendKeys('E2E Verified Grower');
+          await (await waitVisible(driver, By.css("input[type='email']"))).sendKeys(uniqEmail);
+          await (await waitVisible(driver, By.css("input[type='password']"))).sendKeys(validInput);
+          await (await waitVisible(driver, By.css("form button[type='submit']"))).click();
+          await driver.wait(async () => (await driver.getCurrentUrl()).includes('/dashboard'), 12000);
+          await waitVisible(driver, By.xpath("//*[contains(., 'E2E Verified Grower') or contains(., 'Farmer')]"));
+
+          // Sign out and verify strict redirect + wrong-password rejection + valid re-login
+          await driver.executeScript("localStorage.removeItem('agri_token'); localStorage.removeItem('agri_active_user');");
+          await driver.get(`${base}dashboard`);
+          await driver.wait(async () => (await driver.getCurrentUrl()).includes('/auth/login'), 10000);
+          await (await waitVisible(driver, By.css("input[type='email']"))).sendKeys(uniqEmail);
+          await (await waitVisible(driver, By.css("input[type='password']"))).sendKeys(`Bad_${stamp}!X1`);
+          await (await waitVisible(driver, By.css("form button[type='submit']"))).click();
+          const errAlert = await waitVisible(driver, By.css("[role='alert']"));
+          assert.equal(await errAlert.isDisplayed(), true, 'Invalid password must display alert');
+          assert.ok((await driver.getCurrentUrl()).includes('/auth/login'));
+
+          const pwdField = await waitVisible(driver, By.css("input[type='password']"));
+          await pwdField.clear();
+          await pwdField.sendKeys(validInput);
+          await (await waitVisible(driver, By.css("form button[type='submit']"))).click();
+          await driver.wait(async () => (await driver.getCurrentUrl()).includes('/dashboard'), 12000);
+        } else if (item.name.includes('Register')) {
           await driver.get(`${base}auth/register`);
           await waitVisible(driver, By.xpath("//h2[contains(., 'Join AgriConnect AI')]"));
           const bodyText = await driver.findElement(By.css('body')).getText();
