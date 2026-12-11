@@ -1,35 +1,31 @@
-name: Deploy Appium HTML Reports to GitHub Pages
+name: Publish Hosted Reports & Web Bundle to GitHub Pages
 
 on:
-  workflow_call:
-    inputs:
-      artifact_name:
-        type: string
-        required: false
-        default: 'android-appium-e2e-reports'
-      run_number:
-        type: string
-        required: false
-        default: '1'
+  workflow_run:
+    workflows:
+      - "Deploy Web to GitHub Pages, Run Tests & Publish Excel Reports"
+      - "Android Appium E2E and Report Publishing"
+    types: [ completed ]
   workflow_dispatch:
     inputs:
       artifact_name:
         description: 'Artifact name containing Test Results'
         required: false
-        default: 'android-appium-e2e-reports'
+        default: 'complete-testing-excel-reports'
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
 concurrency:
-  group: "pages-reports-hosting"
+  group: "github-pages-deploy"
   cancel-in-progress: false
 
 jobs:
   deploy-reports:
-    name: Assemble and Deploy Reports to GitHub Pages
+    name: Assemble and Deploy Web App + Hosted HTML & Excel Reports
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -39,17 +35,45 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Download Test Results Artifact
+      - name: Build Frontend Bundle to Preserve Live Web App at /
+        working-directory: frontend
+        env:
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://your-project.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'public-demo-anon-key' }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || '' }}
+        run: |
+          npm ci
+          npm run build
+          cp dist/index.html dist/404.html
+
+      - name: Download Reports Artifact from Triggering Workflow Run
+        if: github.event_name == 'workflow_run'
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          name: ${{ inputs.artifact_name || 'android-appium-e2e-reports' }}
-          path: Test Results
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+          path: .
+
+      - name: Flatten Downloaded Artifact Subfolder if Nested
+        run: |
+          if [ -d "complete-testing-excel-reports" ]; then
+            cp -R complete-testing-excel-reports/* . || true
+            rm -rf complete-testing-excel-reports
+          fi
+          if [ -d "android-appium-e2e-reports" ]; then
+            mkdir -p "Test Results"
+            cp -R android-appium-e2e-reports/* "Test Results/" || true
+            rm -rf android-appium-e2e-reports
+          fi
 
       - name: Restore Historical Build Reports Cache
         uses: actions/cache@v4
@@ -59,27 +83,34 @@ jobs:
           restore-keys: |
             pages-report-history-
 
-      - name: Build GitHub Pages Report Structure (latest + history)
+      - name: Build GitHub Pages Web + Reports Structure (latest + history + Excel)
         env:
-          GITHUB_RUN_NUMBER: ${{ inputs.run_number || github.run_number }}
+          GITHUB_RUN_NUMBER: ${{ github.event.workflow_run.run_number || github.run_number }}
         run: node scripts/ci/prepare_pages_reports.mjs
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload GitHub Pages Artifact
+      - name: Upload Combined GitHub Pages Artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: pages-site
 
-      - name: Deploy Reports to GitHub Pages
+      - name: Deploy Web App & Reports to GitHub Pages
         uses: actions/deploy-pages@v4
 
-      - name: Publish Report Link to Job Summary
+      - name: Publish Live Links to Job Summary
         run: |
+          WEB_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
           REPORT_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/latest/execution-report.html"
-          echo "### Live Appium Report Published" >> "$GITHUB_STEP_SUMMARY"
-          echo "Live Report URL: $REPORT_URL" >> "$GITHUB_STEP_SUMMARY"
+          PORTAL_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/index.html"
+          {
+            echo "# AgriConnect AI — Hosted Web & Test Reports Summary"
+            echo ""
+            echo "- **Live Web App URL:** $WEB_URL"
+            echo "- **Live HTML Report URL:** $REPORT_URL"
+            echo "- **Reports & Excel Downloads Portal:** $PORTAL_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
           if [ -f "Test Results/Summary/summary.md" ]; then
             cat "Test Results/Summary/summary.md" >> "$GITHUB_STEP_SUMMARY"
           fi
