@@ -5,6 +5,7 @@ useDefault = true
 
 [allowlist]
 description = "Ignore upstream SDKs, test specs with UI labels, and generated scan reports"
+regexTarget = "line"
 paths = [
   '''^flutter/''',
   '''^Vulnerability Test Results/\.scan/''',

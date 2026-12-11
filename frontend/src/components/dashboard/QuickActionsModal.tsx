@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { saveFarmerField } from '../../services/digitalTwinService';
+import { useAuth } from '../../context/AuthContext';
 
 interface QuickActionsModalProps {
   isOpen: boolean;
@@ -26,15 +27,16 @@ export const QuickActionsModal: React.FC<QuickActionsModalProps> = ({
   onFieldAdded,
 }) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [activeAction, setActiveAction] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Form states
-  const [fieldName, setFieldName] = useState('Field D - South Parcel');
-  const [cropName, setCropName] = useState('Organic Cotton');
-  const [acres, setAcres] = useState('5.0');
-  const [expenseAmount, setExpenseAmount] = useState('12500');
-  const [expenseCategory, setExpenseCategory] = useState('Bio-Fertilizer Batch');
+  const [fieldName, setFieldName] = useState('');
+  const [cropName, setCropName] = useState('');
+  const [acres, setAcres] = useState('');
+  const [expenseAmount, setExpenseAmount] = useState('');
+  const [expenseCategory, setExpenseCategory] = useState('');
   const [postContent, setPostContent] = useState('');
 
   if (!isOpen) return null;
@@ -42,12 +44,12 @@ export const QuickActionsModal: React.FC<QuickActionsModalProps> = ({
   const handleAddCropSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     await saveFarmerField({
+      farmer_id: user?.id || '',
       field_name: fieldName,
       crop_name: cropName,
-      area_acres: parseFloat(acres) || 3.0,
+      area_acres: parseFloat(acres) || 1.0,
       crop_stage: 'Vegetative Growth',
-      health_status: 'Optimal',
-      soil_moisture_pct: 72,
+      health_status: 'Healthy',
     });
     setSuccessMsg(`✓ Successfully registered ${cropName} in ${fieldName}!`);
     if (onFieldAdded) onFieldAdded();

@@ -10,7 +10,7 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
-from app.core.supabase_client import get_supabase_service_client
+from app.core.supabase_client import get_supabase_user_client
 from app.models.schemas import LoginRequest, ProfileCreate, ProfileUpdate
 
 router = APIRouter()
@@ -158,7 +158,7 @@ def verify_card(card_id: str):
             }
 
     try:
-        sb = get_supabase_service_client()
+        sb = get_supabase_user_client()
         if sb:
             res = sb.table("profiles").select("agriconnect_id,full_name,role,location_city,location_state,bio,avatar_url").eq("agriconnect_id", target).limit(1).execute()
             if res.data:
