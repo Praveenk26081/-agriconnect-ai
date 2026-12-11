@@ -1,0 +1,18 @@
+{
+  "name": "agriconnect-e2e-selenium",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Live GitHub Pages Selenium E2E Test Suite (POM) for AgriConnect AI",
+  "scripts": {
+    "test": "node suites/runAll.js",
+    "test:landing": "node suites/runAll.js --suite=landing",
+    "test:auth": "node suites/runAll.js --suite=auth",
+    "test:dashboard": "node suites/runAll.js --suite=dashboard",
+    "test:marketplace": "node suites/runAll.js --suite=marketplace",
+    "test:modules": "node suites/runAll.js --suite=modules"
+  },
+  "dependencies": {
+    "selenium-webdriver": "^4.27.0"
+  }
+}

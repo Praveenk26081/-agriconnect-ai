@@ -1,0 +1,85 @@
+name: Deploy Appium HTML Reports to GitHub Pages
+
+on:
+  workflow_call:
+    inputs:
+      artifact_name:
+        type: string
+        required: false
+        default: 'android-appium-e2e-reports'
+      run_number:
+        type: string
+        required: false
+        default: '1'
+  workflow_dispatch:
+    inputs:
+      artifact_name:
+        description: 'Artifact name containing Test Results'
+        required: false
+        default: 'android-appium-e2e-reports'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-reports-hosting"
+  cancel-in-progress: false
+
+jobs:
+  deploy-reports:
+    name: Assemble and Deploy Reports to GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/latest/execution-report.html
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Download Test Results Artifact
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: ${{ inputs.artifact_name || 'android-appium-e2e-reports' }}
+          path: Test Results
+
+      - name: Restore Historical Build Reports Cache
+        uses: actions/cache@v4
+        with:
+          path: pages-history-cache
+          key: pages-report-history-${{ github.run_id }}
+          restore-keys: |
+            pages-report-history-
+
+      - name: Build GitHub Pages Report Structure (latest + history)
+        env:
+          GITHUB_RUN_NUMBER: ${{ inputs.run_number || github.run_number }}
+        run: node scripts/ci/prepare_pages_reports.mjs
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages-site
+
+      - name: Deploy Reports to GitHub Pages
+        uses: actions/deploy-pages@v4
+
+      - name: Publish Report Link to Job Summary
+        run: |
+          REPORT_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/latest/execution-report.html"
+          echo "### Live Appium Report Published" >> "$GITHUB_STEP_SUMMARY"
+          echo "Live Report URL: $REPORT_URL" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "Test Results/Summary/summary.md" ]; then
+            cat "Test Results/Summary/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi

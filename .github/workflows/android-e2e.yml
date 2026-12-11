@@ -1,0 +1,109 @@
+name: Android Appium E2E and Report Publishing
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  android-e2e:
+    name: Build APK, Run Android Emulator & Appium E2E
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 2. Setup Android Java Environment
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build Capacitor Web Bundle and Android Debug APK
+        working-directory: frontend
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://your-project.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'public-demo-anon-key' }}
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Install Appium and Test Dependencies
+        run: |
+          npm install -g appium
+          appium driver install uiautomator2
+          cd appium-tests
+          npm install --no-audit --no-fund
+
+      - name: 3-9. Start Android Emulator, Install APK, Start Appium & Run E2E Tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            mkdir -p "Test Results/Logs" "Test Results/Screenshots" "Test Results/HTML" "Test Results/Excel" "Test Results/Summary"
+            adb install -r frontend/android/app/build/outputs/apk/debug/app-debug.apk
+            appium --allow-insecure chromedriver_autodownload > "Test Results/Logs/appium-server.log" 2>&1 &
+            APPIUM_PID=$!
+            for i in $(seq 1 20); do
+              if curl -s http://127.0.0.1:4723/status | grep -q '"ready":true'; then
+                echo "Appium server is ready."
+                break
+              fi
+              sleep 2
+            done
+
+            export REPORT_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/latest/execution-report.html"
+            cd appium-tests
+            set +e
+            node suites/runAll.js
+            TEST_EXIT=$?
+            set -e
+            cd ..
+
+            adb logcat -d > "Test Results/Logs/adb-logcat.log" || true
+            kill $APPIUM_PID || true
+            exit $TEST_EXIT
+
+      - name: 10. Upload Android Appium Reports, Screenshots & Logs as Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-appium-e2e-reports
+          path: |
+            Test Results/Excel/Automation_Test_Report.xlsx
+            Test Results/HTML/execution-report.html
+            Test Results/Screenshots/
+            Test Results/Logs/
+            Test Results/Summary/summary.md
+          retention-days: 30
+          if-no-files-found: warn
+
+  publish-reports:
+    name: 11. Publish HTML Reports to GitHub Pages
+    needs: [ android-e2e ]
+    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    uses: ./.github/workflows/deploy-reports.yml
+    with:
+      artifact_name: android-appium-e2e-reports
+      run_number: ${{ github.run_number }}

@@ -1,0 +1,146 @@
+name: Automated Backend Security Review
+
+on:
+  push:
+    branches: [ main, master, develop ]
+  pull_request:
+    branches: [ main, master, develop ]
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Optional live API base URL for non-destructive DAST checks (e.g., https://staging-api.example.com)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  security-review:
+    name: Backend Discovery, SAST, Dependency & API Security Review
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Python (for SAST / pip-audit tooling)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 1. Detect Backend Technology Stack
+        id: detect_stack
+        run: |
+          node scripts/security/detect_stack.mjs
+          ECOSYSTEM=$(node -e "const s=require('./Vulnerability Test Results/.scan/stack.json'); console.log(s.primary_ecosystem || 'unknown');")
+          echo "ecosystem=$ECOSYSTEM" >> "$GITHUB_OUTPUT"
+          echo "Detected primary backend ecosystem: $ECOSYSTEM"
+
+      - name: 2. Discover API Endpoints
+        run: node scripts/security/discover_endpoints.mjs
+
+      - name: 3a. Run Semgrep SAST Scan
+        run: |
+          python -m pip install --quiet semgrep
+          semgrep scan \
+            --config p/security-audit \
+            --config p/owasp-top-ten \
+            --exclude "node_modules" \
+            --exclude "frontend/android" \
+            --exclude "Vulnerability Test Results" \
+            --json \
+            --output "Vulnerability Test Results/.scan/semgrep.json" || true
+
+      - name: 3b. Run Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
+
+      - name: 3c. Run Gitleaks CLI JSON Export
+        run: |
+          if command -v gitleaks >/dev/null 2>&1; then
+            gitleaks detect --source . --no-git --report-format json --report-path "Vulnerability Test Results/.scan/gitleaks.json" --exit-code 0 || true
+          fi
+
+      - name: 4a. Run Trivy Filesystem & Dependency Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'json'
+          output: 'Vulnerability Test Results/.scan/trivy.json'
+          ignore-unfixed: false
+
+      - name: 4b. Run Stack-Specific Dependency Audit
+        run: |
+          ECOSYSTEM="${{ steps.detect_stack.outputs.ecosystem }}"
+          if [ "$ECOSYSTEM" = "python" ]; then
+            python -m pip install --quiet pip-audit
+            for req in $(find . -name "requirements.txt" -not -path "*/node_modules/*" -not -path "*/.venv/*"); do
+              echo "Auditing $req..."
+              pip-audit -r "$req" --format json --output "Vulnerability Test Results/.scan/pip-audit.json" || true
+            done
+          elif [ "$ECOSYSTEM" = "node" ]; then
+            for pkg in $(find . -name "package.json" -not -path "*/node_modules/*"); do
+              DIR=$(dirname "$pkg")
+              echo "Auditing $DIR..."
+              (cd "$DIR" && npm audit --json > /tmp/npm-audit.json || true)
+            done
+          fi
+
+      - name: 4c. Aggregate Dependency & SAST Results
+        run: |
+          node scripts/security/dependency_scan.mjs
+          node scripts/security/sast_scan.mjs
+
+      - name: 5. Run Non-Destructive Live API Security Checks (if URL configured)
+        env:
+          TARGET_API_URL: ${{ github.event.inputs.api_base_url || vars.API_BASE_URL || '' }}
+        run: |
+          node scripts/security/dast_check.mjs "$TARGET_API_URL"
+
+      - name: 6. Generate Security Reports & GitHub Action Summary
+        run: node scripts/security/generate_reports.mjs
+
+      - name: 7. Upload Security Assessment Reports as Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-review-reports
+          path: |
+            Vulnerability Test Results/security-review.md
+            Vulnerability Test Results/executive-summary.md
+            Vulnerability Test Results/dependency-report.md
+            Vulnerability Test Results/endpoint-inventory.xlsx
+            Vulnerability Test Results/findings.xlsx
+          retention-days: 30
+
+      - name: 8. Enforce Security Gate (Fail Only on Critical Vulnerabilities)
+        run: |
+          node -e "
+            const fs = require('fs');
+            const sast = JSON.parse(fs.readFileSync('Vulnerability Test Results/.scan/sast.json', 'utf8'));
+            const deps = JSON.parse(fs.readFileSync('Vulnerability Test Results/.scan/dependencies.json', 'utf8'));
+            const sastCritical = (sast.findings || []).filter(f => f.severity === 'Critical').length;
+            const depCritical = (deps.vulnerabilities || []).filter(v => v.severity === 'Critical').length;
+            const totalCritical = sastCritical + depCritical;
+            console.log('Critical SAST/Config findings:', sastCritical);
+            console.log('Critical Dependency CVEs:', depCritical);
+            if (totalCritical > 0) {
+              console.error('SECURITY GATE FAILED: ' + totalCritical + ' Critical vulnerability(ies) found.');
+              process.exit(1);
+            }
+            console.log('SECURITY GATE PASSED: 0 Critical vulnerabilities.');
+          "

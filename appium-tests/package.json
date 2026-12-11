@@ -1,0 +1,17 @@
+{
+  "name": "agriconnect-android-appium-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Android Appium E2E Testing Framework (POM) for AgriConnect AI Capacitor APK",
+  "scripts": {
+    "test": "node suites/runAll.js",
+    "test:launch": "node suites/runAll.js --suite=launch",
+    "test:auth": "node suites/runAll.js --suite=auth",
+    "test:marketplace": "node suites/runAll.js --suite=marketplace",
+    "test:modules": "node suites/runAll.js --suite=modules"
+  },
+  "dependencies": {
+    "webdriverio": "^9.4.0"
+  }
+}

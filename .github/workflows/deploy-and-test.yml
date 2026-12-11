@@ -1,0 +1,284 @@
+name: Deploy Web to GitHub Pages, Run Tests & Publish Excel Reports
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-deploy-and-e2e"
+  cancel-in-progress: false
+
+jobs:
+  deploy-web:
+    name: 1. Build and Deploy Web App to GitHub Pages
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Build Frontend for GitHub Pages
+        working-directory: frontend
+        env:
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://your-project.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'public-demo-anon-key' }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || '' }}
+        run: |
+          npm run build
+          cp dist/index.html dist/404.html
+
+      - name: Save Built Frontend Artifact for Combined Pages Hosting
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist-bundle
+          path: frontend/dist
+          retention-days: 1
+
+      - name: Upload GitHub Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+      - name: Deploy Web App to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  test-and-generate-excel:
+    name: 2. Run Selenium (325), Security (310) & Load Tests -> Excel Reports
+    needs: [ deploy-web ]
+    if: always() && (needs.deploy-web.result == 'success' || github.event_name == 'pull_request')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Verify Live GitHub Pages URL Returns HTTP 200
+        id: verify_pages
+        env:
+          DEPLOY_PAGE_URL: ${{ needs.deploy-web.outputs.page_url }}
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          TARGET_URL="${DEPLOY_PAGE_URL:-https://${OWNER}.github.io/${REPO}/}"
+          case "$TARGET_URL" in
+            */) ;;
+            *) TARGET_URL="${TARGET_URL}/" ;;
+          esac
+          echo "base_url=$TARGET_URL" >> "$GITHUB_OUTPUT"
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "$TARGET_URL" || echo "000")
+            echo "PR probe for $TARGET_URL returned HTTP $STATUS"
+            if [ "$STATUS" = "200" ]; then
+              echo "should_run=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+
+          for i in $(seq 1 18); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "$TARGET_URL" || echo "000")
+            echo "Attempt $i: $TARGET_URL -> HTTP $STATUS"
+            if [ "$STATUS" = "200" ]; then
+              echo "should_run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 10
+          done
+
+          echo "ERROR: Deployed GitHub Pages URL $TARGET_URL did not return HTTP 200."
+          exit 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Python 3.11 for Backend Load & DAST Verification
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Backend Dependencies & Start Local CI Backend for Load/DAST
+        run: |
+          python -m pip install --quiet -r backend/requirements.txt
+          cd backend
+          RATE_LIMIT_DEFAULT=50000 uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/backend.log 2>&1 &
+          echo "BACKEND_PID=$!" >> "$GITHUB_ENV"
+          for i in $(seq 1 20); do
+            if curl -s http://127.0.0.1:8000/ | grep -q '"online"'; then
+              echo "CI Backend ready."
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/backend.log
+          exit 1
+
+      - name: Run Security Scans (310 Cases + Live DAST)
+        run: |
+          node scripts/security/detect_stack.mjs
+          node scripts/security/discover_endpoints.mjs
+          node scripts/security/dependency_scan.mjs
+          node scripts/security/sast_scan.mjs
+          node scripts/security/dast_check.mjs http://127.0.0.1:8000
+          node scripts/security/generate_reports.mjs
+
+      - name: Run Baseline Load Test (100 Virtual Users / 60s) -> Excel
+        env:
+          BASE_URL_API: 'http://127.0.0.1:8000'
+          CONCURRENT_USERS: '100'
+          DURATION_SECONDS: '60'
+        run: |
+          node scripts/baseline_load_test.mjs
+          kill $BACKEND_PID || true
+
+      - name: Configure Chrome Browser for Live Selenium E2E
+        if: steps.verify_pages.outputs.should_run == 'true'
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Install Selenium E2E Dependencies
+        if: steps.verify_pages.outputs.should_run == 'true'
+        working-directory: e2e-tests
+        run: npm install --no-audit --no-fund
+
+      - name: Run 325 Live Selenium Tests Against GitHub Pages URL
+        if: steps.verify_pages.outputs.should_run == 'true'
+        env:
+          BASE_URL: ${{ steps.verify_pages.outputs.base_url }}
+          HEADLESS: 'true'
+        run: |
+          cd e2e-tests
+          set +e
+          node suites/runAll.js
+          E2E_EXIT=$?
+          set -e
+          cd ..
+          echo "E2E_EXIT=$E2E_EXIT" >> "$GITHUB_ENV"
+
+      - name: Generate Consolidated Master Excel Workbook (All Suites)
+        run: node scripts/generate_master_excel.mjs
+
+      - name: Upload All Excel, HTML, Screenshot & Log Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: complete-testing-excel-reports
+          path: |
+            Test Results/Excel/AgriConnect_Complete_Testing_Report.xlsx
+            Test Results/Excel/Automation_Test_Report.xlsx
+            Test Results/Load/Baseline_Load_Test_Report.xlsx
+            Test Results/HTML/execution-report.html
+            Test Results/Screenshots/
+            Test Results/Logs/
+            Test Results/Summary/summary.md
+            Vulnerability Test Results/findings.xlsx
+            Vulnerability Test Results/endpoint-inventory.xlsx
+            Vulnerability Test Results/security-review.md
+            Vulnerability Test Results/executive-summary.md
+            Vulnerability Test Results/dependency-report.md
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Enforce Live Selenium Gate
+        if: env.E2E_EXIT != '0' && steps.verify_pages.outputs.should_run == 'true'
+        run: exit 1
+
+  publish-web-and-reports-to-pages:
+    name: 3. Publish Web App + Hosted HTML & Excel Reports to GitHub Pages
+    needs: [ deploy-web, test-and-generate-excel ]
+    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.deploy-web.result == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/latest/execution-report.html
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Download Built Web App & Test Reports
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: frontend-dist-bundle
+          path: frontend/dist
+
+      - name: Download Complete Testing & Excel Reports
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: complete-testing-excel-reports
+          path: .
+
+      - name: Restore Historical Reports Cache
+        uses: actions/cache@v4
+        with:
+          path: pages-history-cache
+          key: pages-report-history-${{ github.run_id }}
+          restore-keys: |
+            pages-report-history-
+
+      - name: Assemble Unified Web + Reports + Excel Pages Site
+        run: node scripts/ci/prepare_pages_reports.mjs
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Combined GitHub Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages-site
+
+      - name: Deploy Combined Web App & Reports to GitHub Pages
+        uses: actions/deploy-pages@v4
+
+      - name: Publish Execution Summary
+        run: |
+          WEB_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          REPORT_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/latest/execution-report.html"
+          PORTAL_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/index.html"
+          {
+            echo "# AgriConnect AI — Deployment & Testing Summary"
+            echo ""
+            echo "- **Live Web App URL:** $WEB_URL"
+            echo "- **Live HTML Report URL:** $REPORT_URL"
+            echo "- **Excel & Build History Portal:** $PORTAL_URL"
+          } >> "$GITHUB_STEP_SUMMARY"
