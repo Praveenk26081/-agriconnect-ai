@@ -8,7 +8,7 @@ export const isSupabaseConfigured = Boolean(
     rawAnonKey &&
     !rawUrl.includes('placeholder.supabase.co') &&
     !rawUrl.includes('your-project.supabase.co') &&
-    rawAnonKey !== 'public-demo-anon-key'
+    !rawAnonKey.startsWith('public-demo')
 );
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured

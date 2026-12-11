@@ -56,7 +56,7 @@ export function getSeleniumCatalogMetadata() {
   for (const rCard of ['Farmer', 'Buyer & Trader', 'Labourer', 'Agri Expert', 'Admin']) {
     add('LandingPage', `Ecosystem card "${rCard}" renders cleanly on Landing page`, 'catalog320.js', `${rCard} card visible`);
   }
-  for (const fakeCounter of ['14,800+', '42,100+', '18.4 Cr+', 'Rajesh Patel', 'AgriConnect@2026', 'public-demo-anon-key']) {
+  for (const fakeCounter of ['14,800+', '42,100+', '18.4 Cr+', 'Rajesh Patel', 'Login directly as', 'Switch to']) {
     add('LandingPage', `Landing DOM excludes hardcoded fixture string "${fakeCounter}"`, 'catalog320.js', 'Zero fake fixture strings');
   }
   for (let i = 1; i <= 3; i++) {

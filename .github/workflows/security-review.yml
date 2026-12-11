@@ -70,6 +70,7 @@ jobs:
 
       - name: 3c. Run Gitleaks CLI JSON Export
         run: |
+          rm -f results.sarif
           if command -v gitleaks >/dev/null 2>&1; then
             gitleaks detect --source . --no-git --config .gitleaks.toml --report-format json --report-path "Vulnerability Test Results/.scan/gitleaks.json" --exit-code 0 || true
             node -e "const fs=require('fs'),p='Vulnerability Test Results/.scan/gitleaks.json'; if(fs.existsSync(p)){const g=JSON.parse(fs.readFileSync(p,'utf8')); if(Array.isArray(g)) console.log('Gitleaks matches:', g.map(x=>x.RuleID+' @ '+x.File+':'+x.StartLine));}"

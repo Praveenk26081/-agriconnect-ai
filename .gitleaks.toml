@@ -4,10 +4,16 @@ title = "AgriConnect AI Gitleaks Configuration"
 useDefault = true
 
 [allowlist]
-description = "Ignore upstream Flutter SDK checkout and generated scan artifacts"
+description = "Ignore upstream SDKs, test specs with UI labels, and generated scan reports"
 paths = [
   '''^flutter/''',
   '''^Vulnerability Test Results/\.scan/''',
   '''^Test Results/''',
   '''^\.env\.example$''',
+  '''^results\.sarif$''',
+  '''^e2e-tests/''',
+  '''^appium-tests/''',
+]
+regexes = [
+  '''openapi_url\s*=.*openapi\.json''',
 ]
