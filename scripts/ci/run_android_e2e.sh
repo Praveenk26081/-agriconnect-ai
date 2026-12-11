@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mkdir -p "Test Results/Logs" "Test Results/Screenshots" "Test Results/HTML" "Test Results/Excel" "Test Results/Summary"
+adb install -r frontend/android/app/build/outputs/apk/debug/app-debug.apk
+
+appium --allow-insecure chromedriver_autodownload > "Test Results/Logs/appium-server.log" 2>&1 &
+APPIUM_PID=$!
+
+for i in $(seq 1 20); do
+  if curl -s http://127.0.0.1:4723/status | grep -q '"ready":true'; then
+    echo "Appium server is ready."
+    break
+  fi
+  sleep 2
+done
+
+cd appium-tests
+set +e
+node suites/runAll.js
+TEST_EXIT=$?
+set -e
+cd ..
+
+adb logcat -d > "Test Results/Logs/adb-logcat.log" || true
+kill "$APPIUM_PID" || true
+exit "$TEST_EXIT"
