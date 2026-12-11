@@ -1,7 +1,12 @@
-from typing import Any, Dict
+import time
+from typing import Any, Dict, Tuple
 import requests
 from fastapi import HTTPException
 from app.core.config import settings
+
+# Short-lived in-memory TTL cache for live upstream weather responses (prevents 100-VU rate throttling)
+_WEATHER_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+_CACHE_TTL_SECONDS = 60.0
 
 
 class WeatherService:
@@ -9,6 +14,10 @@ class WeatherService:
     def get_weather_forecast(city: str = "New Delhi") -> Dict[str, Any]:
         """Fetches live agricultural weather telemetry from OpenWeatherMap or Open-Meteo."""
         clean_city = (city or "New Delhi").strip()
+        cache_key = clean_city.lower()
+        cached = _WEATHER_CACHE.get(cache_key)
+        if cached and (time.monotonic() - cached[0]) < _CACHE_TTL_SECONDS:
+            return cached[1]
 
         # 1. Use OpenWeatherMap if API key is configured
         if settings.OPENWEATHER_API_KEY:
@@ -26,7 +35,7 @@ class WeatherService:
                     cond = (d.get("weather") or [{}])[0].get("description", "Clear").title()
                     rain_mm = float(d.get("rain", {}).get("1h", 0.0))
                     rain_prob = 70 if rain_mm > 0 or "rain" in cond.lower() else (35 if humidity > 75 else 10)
-                    return {
+                    payload = {
                         "city": d.get("name", clean_city),
                         "state": d.get("sys", {}).get("country", ""),
                         "temperature_c": temp,
@@ -40,6 +49,8 @@ class WeatherService:
                             + ("Elevated fungal risk; inspect foliage and spray preventatively before noon." if humidity > 70 else "Conditions favorable for field operations.")
                         ),
                     }
+                    _WEATHER_CACHE[cache_key] = (time.monotonic(), payload)
+                    return payload
             except requests.RequestException:
                 pass
 
@@ -79,7 +90,7 @@ class WeatherService:
             code = int(cur.get("weather_code", 0))
             condition = "Rain / Showers" if code >= 51 else ("Partly Cloudy" if 1 <= code <= 3 else "Clear Sky")
 
-            return {
+            payload = {
                 "city": loc.get("name", clean_city),
                 "state": loc.get("admin1", ""),
                 "temperature_c": temp,
@@ -93,6 +104,8 @@ class WeatherService:
                     + ("Delay foliar spraying during high wind or rain." if wind_kmh > 18 or rain_prob > 50 else "Safe window for scheduled irrigation and monitoring.")
                 ),
             }
+            _WEATHER_CACHE[cache_key] = (time.monotonic(), payload)
+            return payload
         except HTTPException:
             raise
         except requests.RequestException as exc:

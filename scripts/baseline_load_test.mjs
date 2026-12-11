@@ -14,7 +14,7 @@ import { writeXlsxWorkbook } from './security/lib/xlsx_writer.mjs';
 
 const BASE_URL_API = (process.env.BASE_URL_API || 'http://127.0.0.1:8000').replace(/\/+$/, '');
 const BASE_URL_AI = (process.env.BASE_URL_AI || '').replace(/\/+$/, '');
-const AUTH_TOKEN = process.env.AUTH_TOKEN || '';
+let AUTH_TOKEN = process.env.AUTH_TOKEN || '';
 const CONCURRENT_USERS = Math.max(1, parseInt(process.env.CONCURRENT_USERS || '100', 10));
 const DURATION_SECONDS = Math.max(1, parseInt(process.env.DURATION_SECONDS || '60', 10));
 const THINK_TIME_MS = Math.max(0, parseInt(process.env.THINK_TIME_MS || '20', 10));
@@ -22,9 +22,6 @@ const THINK_TIME_MS = Math.max(0, parseInt(process.env.THINK_TIME_MS || '20', 10
 const endpoints = [
   { url: `${BASE_URL_API}/`, auth: false },
   { url: `${BASE_URL_API}/api/v1/weather/forecast`, auth: false },
-  { url: `${BASE_URL_API}/api/v1/marketplace/products`, auth: false },
-  { url: `${BASE_URL_API}/api/v1/labour/jobs`, auth: false },
-  { url: `${BASE_URL_API}/api/v1/community/posts`, auth: false },
   { url: `${BASE_URL_API}/api/v1/govt/schemes`, auth: false },
 ];
 
@@ -32,13 +29,35 @@ if (BASE_URL_AI) {
   endpoints.push({ url: `${BASE_URL_AI}/`, auth: false });
 }
 
-if (AUTH_TOKEN) {
-  endpoints.push(
-    { url: `${BASE_URL_API}/api/v1/dashboard/metrics`, auth: true },
-    { url: `${BASE_URL_API}/api/v1/dashboard/tasks`, auth: true },
-    { url: `${BASE_URL_API}/api/v1/settings/preferences`, auth: true },
-    { url: `${BASE_URL_API}/api/v1/settings/iot-devices`, auth: true }
-  );
+async function ensureAuthToken() {
+  if (AUTH_TOKEN) return AUTH_TOKEN;
+  try {
+    const stamp = Date.now();
+    const email = `loadtest.${stamp}@example.com`;
+    const pwd = `Load_${stamp}!X9`;
+    await fetch(`${BASE_URL_API}/api/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        full_name: 'Load Benchmark User',
+        email,
+        password: pwd,
+        role: 'farmer',
+      }),
+    });
+    const loginRes = await fetch(`${BASE_URL_API}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: pwd }),
+    });
+    if (loginRes.ok) {
+      const data = await loginRes.json();
+      if (data?.access_token) AUTH_TOKEN = data.access_token;
+    }
+  } catch {
+    // Public endpoints only if auth setup failed
+  }
+  return AUTH_TOKEN;
 }
 
 const latencies = [];
@@ -80,6 +99,18 @@ async function virtualUser(id, stopAtMs) {
 }
 
 async function main() {
+  await ensureAuthToken();
+  if (AUTH_TOKEN) {
+    endpoints.push(
+      { url: `${BASE_URL_API}/api/v1/marketplace/products`, auth: true },
+      { url: `${BASE_URL_API}/api/v1/labour/jobs`, auth: true },
+      { url: `${BASE_URL_API}/api/v1/community/posts`, auth: true },
+      { url: `${BASE_URL_API}/api/v1/dashboard/metrics`, auth: true },
+      { url: `${BASE_URL_API}/api/v1/dashboard/tasks`, auth: true },
+      { url: `${BASE_URL_API}/api/v1/settings/preferences`, auth: true },
+      { url: `${BASE_URL_API}/api/v1/settings/iot-devices`, auth: true }
+    );
+  }
   console.log('='.repeat(64));
   console.log(`  AGRICONNECT AI - BASELINE LOAD TEST (${CONCURRENT_USERS} VIRTUAL USERS)`);
   console.log('='.repeat(64));
