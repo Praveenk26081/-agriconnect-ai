@@ -25,7 +25,7 @@ export async function runModulesMobileSuite(runner, driver) {
     const base = (await driver.getUrl()).replace(/\/verify\/.*$/, '');
     await driver.url(base);
     const overflow = await driver.execute(
-      'return document.documentElement.scrollWidth <= window.innerWidth + 2;'
+      () => document.documentElement.scrollWidth <= window.innerWidth + 2
     );
     assert.equal(overflow, true);
   });
