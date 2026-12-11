@@ -31,8 +31,37 @@ class ProfileBase(BaseModel):
         return _validate_https_url(v)
 
 
+ALLOWED_SELF_REGISTER_ROLES = Literal[
+    "farmer",
+    "labour",
+    "buyer",
+    "trader",
+    "seller",
+    "agriculture_expert",
+    "veterinarian",
+    "equipment_owner",
+    "transport_provider",
+    "animal_seller",
+]
+
+
 class ProfileCreate(ProfileBase):
     password: str = Field(..., min_length=8, max_length=128)
+    role: ALLOWED_SELF_REGISTER_ROLES = "farmer"
+
+
+class ProfileUpdate(BaseModel):
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    phone: Optional[str] = Field(default=None, pattern=r"^\+?[0-9]{7,15}$")
+    avatar_url: Optional[str] = Field(default=None, max_length=512)
+    location_city: Optional[str] = Field(default=None, max_length=100)
+    location_state: Optional[str] = Field(default=None, max_length=100)
+    bio: Optional[str] = Field(default=None, max_length=500)
+
+    @field_validator("avatar_url")
+    @classmethod
+    def check_update_avatar_url(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_https_url(v)
 
 
 class LoginRequest(BaseModel):
@@ -42,7 +71,20 @@ class LoginRequest(BaseModel):
 
 class ProfileResponse(ProfileBase):
     id: str
-    role: Literal["farmer", "buyer", "labour", "expert", "admin"] = "farmer"
+    role: Literal[
+        "farmer",
+        "labour",
+        "buyer",
+        "trader",
+        "seller",
+        "agriculture_expert",
+        "veterinarian",
+        "equipment_owner",
+        "transport_provider",
+        "animal_seller",
+        "admin",
+    ] = "farmer"
+    agriconnect_id: Optional[str] = None
     verification_status: bool = False
     created_at: Optional[datetime] = None
 

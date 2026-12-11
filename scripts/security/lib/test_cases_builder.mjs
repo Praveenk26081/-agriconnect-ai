@@ -5,12 +5,8 @@
 
 const PUBLIC_READONLY_ROUTES = new Set([
   'GET /',
+  'GET /api/v1/auth/verify/{card_id}',
   'GET /api/v1/weather/forecast',
-  'GET /api/v1/marketplace/products',
-  'GET /api/v1/labour/jobs',
-  'GET /api/v1/labour/equipment',
-  'GET /api/v1/community/posts',
-  'GET /api/v1/community/experts',
   'GET /api/v1/govt/schemes',
 ]);
 

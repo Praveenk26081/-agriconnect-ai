@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { By, until } from 'selenium-webdriver';
 import { getSeleniumCatalogMetadata } from '../config/catalog320.js';
 
-async function waitVisible(driver, locator, timeout = 15000) {
+async function waitVisible(driver, locator, timeout = 12000) {
   const el = await driver.wait(until.elementLocated(locator), timeout);
   await driver.wait(until.elementIsVisible(el), timeout);
   return el;
 }
 
 /**
- * Executes all 325 Selenium E2E tests against the live deployed GitHub Pages URL (BASE_URL).
+ * Executes all 325 real browser Selenium E2E tests against the live GitHub Pages URL (BASE_URL).
  */
 export async function runFull320SeleniumSuite(runner, driver, baseUrl, targetSuite = 'all') {
   const catalog = getSeleniumCatalogMetadata();
@@ -17,80 +17,110 @@ export async function runFull320SeleniumSuite(runner, driver, baseUrl, targetSui
 
   const suiteFilterMap = {
     landing: 'LandingPage',
-    auth: 'AuthAndRBAC',
-    dashboard: 'DashboardNavigation',
-    marketplace: 'Marketplace',
-    modules: 'AI_Govt_Admin',
-    farmer: 'FarmerLabourCommunity',
-    security: 'SettingsResponsiveSecurity',
+    auth: 'StrictAuthGuard',
+    forms: 'AuthForms',
+    gateway: 'PublicGateway',
+    responsive: 'ResponsiveLayouts',
+    security: 'SecurityHygiene',
   };
   const wantedSuite = suiteFilterMap[targetSuite] || null;
-
-  let activeRole = null;
-
-  async function ensureLoggedInAs(roleLabel) {
-    if (activeRole === roleLabel) return;
-    await driver.get(base);
-    await driver.executeScript("localStorage.removeItem('agri_active_user'); localStorage.removeItem('agri_token');");
-    const signIn = await waitVisible(driver, By.xpath("//header//a[contains(., 'Sign In')]"));
-    await signIn.click();
-    const roleBtn = await waitVisible(driver, By.xpath(`//button[@title='Login directly as ${roleLabel}']`));
-    await roleBtn.click();
-    await waitVisible(driver, By.xpath("//*[contains(., 'Current Context')]"));
-    activeRole = roleLabel;
-  }
 
   for (const item of catalog) {
     if (wantedSuite && item.suite !== wantedSuite) continue;
 
     await runner.runTest(item.suite, `${item.id}: ${item.name}`, async () => {
       if (item.suite === 'LandingPage') {
-        activeRole = null;
         await driver.get(base);
         const h1 = await waitVisible(driver, By.xpath("//h1[contains(., 'Empowering Farmers')]"));
         assert.equal(await h1.isDisplayed(), true);
-        const title = await driver.getTitle();
-        assert.match(title, /AgriConnect AI/i);
         const url = await driver.getCurrentUrl();
         assert.ok(!url.includes('localhost') && !url.includes('127.0.0.1'));
-      } else if (item.suite === 'AuthAndRBAC') {
-        activeRole = null;
+        const bodyText = await driver.findElement(By.css('body')).getText();
+        assert.equal(bodyText.includes('Rajesh Patel'), false, 'Hardcoded persona must not exist');
+        assert.equal(bodyText.includes('14,800+'), false, 'Fake static counters must not exist');
+        assert.equal(bodyText.includes('42,100+'), false, 'Fake static counters must not exist');
+      } else if (item.suite === 'StrictAuthGuard') {
+        const routeMatch = item.name.match(/\/([a-z-]+)/i);
+        const targetRoute = routeMatch ? routeMatch[1] : 'dashboard';
+
         await driver.get(base);
-        const signIn = await waitVisible(driver, By.xpath("//header//a[contains(., 'Sign In')]"));
-        await signIn.click();
-        const heading = await waitVisible(driver, By.xpath("//h2[contains(., 'AgriConnect AI')]"));
-        assert.equal(await heading.isDisplayed(), true);
-      } else if (item.suite === 'DashboardNavigation') {
-        await ensureLoggedInAs('Admin');
-        const pill = await waitVisible(driver, By.xpath("//*[contains(., 'Current Context')]"));
-        assert.equal(await pill.isDisplayed(), true);
-      } else if (item.suite === 'Marketplace') {
-        await ensureLoggedInAs('Farmer');
-        const link = await waitVisible(driver, By.xpath("//nav//a[.//span[contains(., 'Agri Marketplace')]]"));
-        await link.click();
-        const prod = await waitVisible(driver, By.xpath("//*[contains(., 'Sharbati Wheat')]"));
-        assert.equal(await prod.isDisplayed(), true);
-      } else if (item.suite === 'AI_Govt_Admin') {
-        await ensureLoggedInAs('Admin');
-        const link = await waitVisible(driver, By.xpath("//nav//a[.//span[contains(., 'AI Farm Copilot')]]"));
-        await link.click();
-        const aiEl = await waitVisible(driver, By.xpath("//*[contains(., 'AgriConnect AI Farm Copilot')]"));
-        assert.equal(await aiEl.isDisplayed(), true);
-      } else if (item.suite === 'FarmerLabourCommunity') {
-        await ensureLoggedInAs('Farmer');
-        const link = await waitVisible(driver, By.xpath("//nav//a[.//span[contains(., 'My Farm & Crops')]]"));
-        await link.click();
-        const body = await waitVisible(driver, By.css('main'));
-        const bodyText = await body.getText();
-        assert.ok(bodyText.length > 30);
-      } else {
-        activeRole = null;
-        await driver.get(base);
-        await waitVisible(driver, By.xpath("//h1[contains(., 'Empowering Farmers')]"));
+        if (item.name.includes('Spoofed')) {
+          await driver.executeScript(
+            "localStorage.removeItem('agri_token'); localStorage.setItem('agri_active_user', JSON.stringify({id:'fake',email:'fake@example.com',role:'admin'}));"
+          );
+        } else if (item.name.includes('Tampered')) {
+          await driver.executeScript(
+            "localStorage.setItem('agri_token', 'forged.invalid.jwt'); localStorage.removeItem('agri_active_user');"
+          );
+        } else {
+          await driver.executeScript(
+            "localStorage.removeItem('agri_token'); localStorage.removeItem('agri_active_user');"
+          );
+        }
+
+        await driver.get(`${base}${targetRoute}`);
+        await driver.wait(async () => (await driver.getCurrentUrl()).includes('/auth/login'), 10000);
+        await waitVisible(driver, By.css("input[type='email']"));
+
+        const demoBtns = await driver.findElements(By.xpath("//button[contains(@title, 'Login directly as')]"));
+        assert.equal(demoBtns.length, 0, 'Demo 1-click login bypass buttons must not exist');
+        const switchBtns = await driver.findElements(By.xpath("//button[contains(., 'Switch to')]"));
+        assert.equal(switchBtns.length, 0, 'Role switch bypass buttons must not exist');
+      } else if (item.suite === 'AuthForms') {
+        if (item.name.includes('Register')) {
+          await driver.get(`${base}auth/register`);
+          await waitVisible(driver, By.xpath("//h2[contains(., 'Join AgriConnect AI')]"));
+          const bodyText = await driver.findElement(By.css('body')).getText();
+          assert.equal(bodyText.includes('Rajesh Patel'), false);
+          const pwd = await waitVisible(driver, By.css("input[type='password']"));
+          assert.equal(await pwd.getAttribute('minlength'), '8');
+          const adminRoleBtns = await driver.findElements(By.xpath("//button[normalize-space()='Admin']"));
+          assert.equal(adminRoleBtns.length, 0, 'Admin cannot be self-assigned during registration');
+        } else if (item.name.includes('Forgot Password')) {
+          await driver.get(`${base}auth/forgot-password`);
+          const emailEl = await waitVisible(driver, By.css("input[type='email']"));
+          const ph = await emailEl.getAttribute('placeholder');
+          assert.equal(ph.includes('rajesh'), false, 'Demo email placeholder removed');
+        } else {
+          await driver.get(`${base}auth/login`);
+          const emailEl = await waitVisible(driver, By.css("input[type='email']"));
+          const ph = await emailEl.getAttribute('placeholder');
+          assert.equal(ph.includes('rajesh'), false);
+          const demoBtns = await driver.findElements(By.xpath("//button[contains(@title, 'Login directly as')]"));
+          assert.equal(demoBtns.length, 0);
+        }
+      } else if (item.suite === 'PublicGateway') {
+        const idMatch = item.name.match(/\/verify\/([A-Za-z0-9-]+)/);
+        const vid = idMatch ? idMatch[1] : 'UNREGISTERED-ID-001';
+        await driver.get(`${base}verify/${vid}`);
+        const badge = await waitVisible(driver, By.xpath("//*[contains(., 'Public ID Verification Gateway')]"));
+        assert.equal(await badge.isDisplayed(), true);
+        const bodyText = await driver.findElement(By.css('body')).getText();
+        assert.equal(bodyText.includes('Rajesh Patel'), false, 'Unregistered ID must never fabricate Rajesh Patel');
+      } else if (item.suite === 'ResponsiveLayouts') {
+        const vpMatch = item.name.match(/(\d+)x(\d+)/);
+        const w = vpMatch ? parseInt(vpMatch[1], 10) : 1440;
+        const h = vpMatch ? parseInt(vpMatch[2], 10) : 900;
+        await driver.manage().window().setRect({ width: w, height: h });
+
+        const routeMatch = item.name.match(/renders \/([^\s]+)/);
+        const rawRoute = routeMatch ? routeMatch[1] : 'home';
+        const route = rawRoute === 'home' ? '' : rawRoute;
+        await driver.get(`${base}${route}`);
+        await waitVisible(driver, By.css('body'));
         const overflow = await driver.executeScript(
           'return document.documentElement.scrollWidth <= window.innerWidth + 2;'
         );
-        assert.equal(overflow, true);
+        assert.equal(overflow, true, `Horizontal overflow detected at ${w}x${h} on /${route}`);
+      } else {
+        await driver.get(`${base}auth/login`);
+        const emailEl = await waitVisible(driver, By.css("input[type='email']"));
+        await emailEl.clear();
+        await emailEl.sendKeys('<script>window.__xss_hit=1</script>@example.com');
+        const xssTriggered = await driver.executeScript('return Boolean(window.__xss_hit);');
+        assert.equal(xssTriggered, false);
+        const html = await driver.executeScript('return document.documentElement.innerHTML;');
+        assert.equal(html.includes('http://localhost:8000'), false, 'Production DOM must not contain localhost URLs');
       }
     });
   }

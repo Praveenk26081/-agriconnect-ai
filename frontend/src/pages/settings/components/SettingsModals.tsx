@@ -338,10 +338,10 @@ export const SecurityModal: React.FC<ModalBaseProps> = ({ isOpen, onClose }) => 
 
 // 4. LINK BANK & UPI MODAL
 export const PaymentMethodsModal: React.FC<ModalBaseProps> = ({ isOpen, onClose }) => {
-  const [bankName, setBankName] = useState('State Bank of India (Samrala Branch)');
-  const [accountNo, setAccountNo] = useState('••••••••4012');
-  const [ifsc, setIfsc] = useState('SBIN0001428');
-  const [upiId, setUpiId] = useState('rajesh.patel@okaxis');
+  const [bankName, setBankName] = useState('');
+  const [accountNo, setAccountNo] = useState('');
+  const [ifsc, setIfsc] = useState('');
+  const [upiId, setUpiId] = useState('');
   const [saved, setSaved] = useState(false);
 
   if (!isOpen) return null;

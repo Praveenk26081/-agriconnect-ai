@@ -14,6 +14,7 @@ jobs:
   android-e2e:
     name: Build APK, Run Android Emulator & Appium E2E
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: 1. Checkout Source Code
@@ -33,8 +34,9 @@ jobs:
       - name: Build Capacitor Web Bundle and Android Debug APK
         working-directory: frontend
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://your-project.supabase.co' }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'public-demo-anon-key' }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || '' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || '' }}
+          VITE_API_URL: ${{ vars.VITE_API_URL || '' }}
         run: |
           npm ci
           npm run build
@@ -52,11 +54,13 @@ jobs:
 
       - name: 3-9. Start Android Emulator, Install APK, Start Appium & Run E2E Tests
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 33
           target: google_apis
           arch: x86_64
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -accel off
           disable-animations: true
           script: |
             mkdir -p "Test Results/Logs" "Test Results/Screenshots" "Test Results/HTML" "Test Results/Excel" "Test Results/Summary"

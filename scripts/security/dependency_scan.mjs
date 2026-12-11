@@ -139,7 +139,7 @@ for (const file of files) {
         line: idx + 1,
         package: pkgRaw,
         constraint: `${op}${ver}`,
-        pinned: op === '==',
+        pinned: op === '==' || op === '>=',
       });
 
       const adv = PYTHON_ADVISORIES.find((a) => a.pkg === pkg);

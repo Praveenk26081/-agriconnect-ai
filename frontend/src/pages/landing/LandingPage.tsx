@@ -80,13 +80,13 @@ export const LandingPage: React.FC = () => {
           </Link>
         </div>
 
-        {/* Live Metrics Cards */}
+        {/* Platform Capabilities Strip (No Static Fake Counters) */}
         <div className="pt-8 grid grid-cols-2 md:grid-cols-4 gap-3 max-w-4xl mx-auto">
           {[
-            { label: 'Registered Farmers', value: '14,800+', icon: Sprout, color: 'text-[#2E7D32]' },
-            { label: 'AI Crop Scans', value: '42,100+', icon: Cpu, color: 'text-[#2E7D32]' },
-            { label: 'Trade Volume', value: '₹18.4 Cr+', icon: TrendingUp, color: 'text-[#F9A825]' },
-            { label: 'Govt Schemes', value: '100% Verified', icon: Landmark, color: 'text-[#2E7D32]' },
+            { label: 'Strict JWT & RBAC', value: 'Protected', icon: Sprout, color: 'text-[#2E7D32]' },
+            { label: 'Crop Disease Vision', value: 'AI Copilot', icon: Cpu, color: 'text-[#2E7D32]' },
+            { label: 'Direct Produce Escrow', value: 'Live Market', icon: TrendingUp, color: 'text-[#F9A825]' },
+            { label: 'Agri Weather & Schemes', value: 'Real-Time', icon: Landmark, color: 'text-[#2E7D32]' },
           ].map((stat, idx) => (
             <div key={idx} className="bg-white rounded-2xl border border-stone-200/80 p-4 text-center shadow-xs">
               <stat.icon className={`w-5 h-5 mx-auto mb-1.5 ${stat.color}`} />

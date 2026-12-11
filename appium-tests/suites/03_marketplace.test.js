@@ -1,20 +1,25 @@
 import assert from 'node:assert/strict';
-import { DashboardScreen } from '../screens/DashboardScreen.js';
-import { MarketplaceScreen } from '../screens/MarketplaceScreen.js';
+import { LoginScreen } from '../screens/LoginScreen.js';
 
 export async function runMarketplaceMobileSuite(runner, driver) {
-  const suite = 'MobileMarketplace';
-  const dashboard = new DashboardScreen(driver);
-  const market = new MarketplaceScreen(driver);
+  const suite = 'MobileRouteGuards';
+  const login = new LoginScreen(driver);
 
-  await runner.runTest(suite, 'Mobile BottomNav Market tab loads Agri Marketplace catalog', async () => {
-    await dashboard.openBottomTab('Market');
-    await market.waitLoaded();
-    assert.equal(await market.exists(market.tomatoTitle), true);
+  await runner.runTest(suite, 'Unauthenticated visit to /marketplace enforces /auth/login redirect', async () => {
+    const base = (await driver.getUrl()).replace(/\/(auth\/register|auth\/login|dashboard).*$/, '');
+    await driver.url(`${base}/marketplace`);
+    await login.waitLoaded();
+    assert.match(await driver.getUrl(), /\/auth\/login/);
   });
 
-  await runner.runTest(suite, 'Marketplace search filters organic wheat produce on Android', async () => {
-    await market.search('Sharbati');
-    assert.equal(await market.exists(market.wheatTitle), true);
+  await runner.runTest(suite, 'Spoofed user session without valid token cannot open /farmer', async () => {
+    await driver.execute(() => {
+      localStorage.removeItem('agri_token');
+      localStorage.setItem('agri_active_user', JSON.stringify({ id: 'spoof', email: 's@e.com', role: 'farmer' }));
+    });
+    const base = (await driver.getUrl()).replace(/\/(auth\/register|auth\/login|dashboard|marketplace).*$/, '');
+    await driver.url(`${base}/farmer`);
+    await login.waitLoaded();
+    assert.match(await driver.getUrl(), /\/auth\/login/);
   });
 }

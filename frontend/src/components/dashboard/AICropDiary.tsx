@@ -24,11 +24,11 @@ export const AICropDiary: React.FC = () => {
   const [addModalOpen, setAddModalOpen] = useState(false);
 
   // New entry form state
-  const [cropName, setCropName] = useState('Hybrid Tomato');
-  const [fieldName, setFieldName] = useState('Field A - North Orchard');
-  const [plantHeight, setPlantHeight] = useState('72.0');
-  const [notes, setNotes] = useState('Observed healthy flower cluster setting and strong fruit nodules.');
-  const [photoUrl, setPhotoUrl] = useState('https://images.unsplash.com/photo-1592841200221-a6898f307baa?auto=format&fit=crop&w=600&q=80');
+  const [cropName, setCropName] = useState('');
+  const [fieldName, setFieldName] = useState('');
+  const [plantHeight, setPlantHeight] = useState('');
+  const [notes, setNotes] = useState('');
+  const [photoUrl, setPhotoUrl] = useState('');
 
   useEffect(() => {
     loadEntries();

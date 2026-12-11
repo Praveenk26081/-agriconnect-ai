@@ -10,20 +10,20 @@ export const RegisterPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const [state, setState] = useState('Punjab');
-  const [district, setDistrict] = useState('Ludhiana');
-  const [taluk, setTaluk] = useState('Samrala');
-  const [village, setVillage] = useState('Village GT Road');
+  const [state, setState] = useState('');
+  const [district, setDistrict] = useState('');
+  const [taluk, setTaluk] = useState('');
+  const [village, setVillage] = useState('');
   const [language, setLanguage] = useState('en');
 
   // Role Specific Fields
-  const [farmAcres, setFarmAcres] = useState('10.0');
+  const [farmAcres, setFarmAcres] = useState('');
   const [soilType, setSoilType] = useState('Alluvial Loam');
-  const [primaryCrops, setPrimaryCrops] = useState('Wheat, Basmati Rice, Tomato');
-  const [skills, setSkills] = useState('Combine Harvester, Drip Irrigation Setup');
-  const [dailyWage, setDailyWage] = useState('850');
+  const [primaryCrops, setPrimaryCrops] = useState('');
+  const [skills, setSkills] = useState('');
+  const [dailyWage, setDailyWage] = useState('');
   const [companyName, setCompanyName] = useState('');
-  const [specialization, setSpecialization] = useState('Plant Pathology & Soil Health');
+  const [specialization, setSpecialization] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -130,7 +130,7 @@ export const RegisterPage: React.FC = () => {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Rajesh Patel"
+                  placeholder="Full Legal Name"
                   className="w-full bg-[#FFFDF7] border border-stone-200 rounded-xl pl-10 pr-4 py-2 font-bold text-[#263238] focus:outline-none focus:border-[#2E7D32]"
                 />
               </div>
@@ -145,7 +145,7 @@ export const RegisterPage: React.FC = () => {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="rajesh.farmer@agriconnect.ai"
+                  placeholder="name@example.com"
                   className="w-full bg-[#FFFDF7] border border-stone-200 rounded-xl pl-10 pr-4 py-2 font-bold text-[#263238] focus:outline-none focus:border-[#2E7D32]"
                 />
               </div>
@@ -174,9 +174,10 @@ export const RegisterPage: React.FC = () => {
                 <input
                   type="password"
                   required
+                  minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
+                  placeholder="Minimum 8 characters"
                   className="w-full bg-[#FFFDF7] border border-stone-200 rounded-xl pl-10 pr-4 py-2 font-bold text-[#263238] focus:outline-none focus:border-[#2E7D32]"
                 />
               </div>

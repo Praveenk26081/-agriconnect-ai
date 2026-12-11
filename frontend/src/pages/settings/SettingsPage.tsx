@@ -39,7 +39,7 @@ import {
 } from './components/SettingsModals';
 
 export const SettingsPage: React.FC = () => {
-  const { user, role, setRole, updateProfile, logout } = useAuth();
+  const { user, role, updateProfile, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
@@ -54,24 +54,24 @@ export const SettingsPage: React.FC = () => {
   const [isCardFlipped, setIsCardFlipped] = useState(false);
 
   // Tab 1: Profile Form State
-  const [fullName, setFullName] = useState(user?.full_name || 'Rajesh Patel');
-  const [email, setEmail] = useState(user?.email || 'rajesh.farmer@agriconnect.ai');
-  const [phone, setPhone] = useState(user?.phone || '+91 9876543210');
-  const [bio, setBio] = useState(user?.bio || 'Organic vegetable & grain producer specializing in hybrid tomato, sharbati wheat and basmati rice.');
-  const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || 'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=300&q=80');
-  const [village, setVillage] = useState(user?.village || 'Village GT Road');
-  const [taluk, setTaluk] = useState(user?.taluk || 'Samrala');
-  const [district, setDistrict] = useState(user?.district || 'Ludhiana');
-  const [state, setState] = useState(user?.state || 'Punjab');
-  const [pincode, setPincode] = useState(user?.pincode || '141114');
+  const [fullName, setFullName] = useState(user?.full_name || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [bio, setBio] = useState(user?.bio || '');
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatar_url || '');
+  const [village, setVillage] = useState(user?.village || '');
+  const [taluk, setTaluk] = useState(user?.taluk || '');
+  const [district, setDistrict] = useState(user?.district || user?.location_city || '');
+  const [state, setState] = useState(user?.state || user?.location_state || '');
+  const [pincode, setPincode] = useState(user?.pincode || '');
 
   // Tab 2: Farm Form State
-  const [farmName, setFarmName] = useState('Ludhiana Organic Farm & Fields');
-  const [farmSize, setFarmSize] = useState(user?.farm_size_acres?.toString() || '15.5');
-  const [soilType, setSoilType] = useState(user?.soil_type || 'Alluvial Sandy Loam');
-  const [irrigation, setIrrigation] = useState(user?.irrigation_type || 'Drip & Tube Well System');
-  const [crops, setCrops] = useState((user?.primary_crops || ['Hybrid Tomato', 'Sharbati Wheat', 'Basmati Rice']).join(', '));
-  const [gpsCoords, setGpsCoords] = useState('30.9010° N, 75.8573° E');
+  const [farmName, setFarmName] = useState('');
+  const [farmSize, setFarmSize] = useState(user?.farm_size_acres?.toString() || '');
+  const [soilType, setSoilType] = useState(user?.soil_type || 'Alluvial Loam');
+  const [irrigation, setIrrigation] = useState(user?.irrigation_type || '');
+  const [crops, setCrops] = useState((user?.primary_crops || []).join(', '));
+  const [gpsCoords, setGpsCoords] = useState('');
 
   // Tab 3: Preferences State
   const [language, setLanguage] = useState(() => localStorage.getItem('agri_pref_lang') || user?.preferred_language || 'en');
@@ -84,10 +84,10 @@ export const SettingsPage: React.FC = () => {
   const [notifGovt, setNotifGovt] = useState(true);
 
   // Tab 4: Security & Payouts State
-  const [bankAccount, setBankAccount] = useState('State Bank of India ••••4012 (Verified)');
-  const [upiId, setUpiId] = useState('rajesh.patel@okaxis');
+  const [bankAccount, setBankAccount] = useState('Not linked');
+  const [upiId, setUpiId] = useState('');
 
-  const agriId = user?.agriconnect_id || 'AC-FAR-ERD-000001';
+  const agriId = user?.agriconnect_id || 'Pending Verification';
   const verificationUrl = `${window.location.origin}/verify/${agriId}`;
 
   // 12 Regional Indian Languages
@@ -218,32 +218,8 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Quick Role Switcher Chips */}
-        <div className="mt-5 pt-4 border-t border-stone-100 flex items-center space-x-2 overflow-x-auto pb-1 text-xs">
-          <span className="text-[11px] font-bold text-[#546E7A] whitespace-nowrap mr-1">Switch Workspace:</span>
-          {[
-            { r: 'farmer', label: 'Farmer 🌾' },
-            { r: 'labour', label: 'Labour 👷' },
-            { r: 'buyer', label: 'Buyer 🛒' },
-            { r: 'trader', label: 'Trader 🤝' },
-            { r: 'seller', label: 'Seller 🏪' },
-            { r: 'agriculture_expert', label: 'Expert 🔬' },
-            { r: 'veterinarian', label: 'Vet 🩺' },
-            { r: 'admin', label: 'Admin 🛡️' },
-          ].map((item) => (
-            <button
-              key={item.r}
-              type="button"
-              onClick={() => setRole(item.r as UserRole)}
-              className={`px-3 py-1 rounded-xl font-bold whitespace-nowrap text-[11px] border transition-all ${
-                role === item.r
-                  ? 'bg-[#2E7D32] text-white border-[#2E7D32] shadow-xs'
-                  : 'bg-[#FFFDF7] border-stone-200 text-[#263238] hover:bg-stone-50'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div className="mt-4 pt-3 border-t border-stone-100 flex items-center justify-between text-xs text-[#546E7A]">
+          <span>Role permissions are strictly verified and issued by the authentication server.</span>
         </div>
       </div>
 

@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { api, isApiConfigured } from '../../services/api';
+import { supabase, isSupabaseConfigured } from '../../services/supabase';
 import {
   MessageSquareHeart,
   MessageSquare,
@@ -44,123 +46,53 @@ export const CommunityPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'feed' | 'stories' | 'experts' | 'chat'>('feed');
   const [selectedHashtag, setSelectedHashtag] = useState<string>('all');
 
-  // Posts State (Section 34)
-  const [posts, setPosts] = useState<CommunityPost[]>([
-    {
-      id: 'p1',
-      author_name: 'Dr. Ramesh Verma',
-      author_role: 'Senior Agronomist',
-      author_avatar: 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=300&q=80',
-      title: 'Yellow Rust Alert & Early Management Protocol in Wheat',
-      content:
-        'Morning humidity levels in Ludhiana & Karnal have crossed 65%. If you notice light yellow stripe pustules forming along leaf veins, avoid excess nitrogen and spray Propiconazole 25% EC @ 1ml/L or Bio-Neem organic repellent immediately.',
-      image_url: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=800&q=80',
-      post_type: 'expert_tip',
-      crop_tag: '#OrganicFarming #WheatRust',
-      likes_count: 184,
-      comments_count: 32,
-      is_liked: false,
-      created_at: '2 hours ago',
-    },
-    {
-      id: 'p2',
-      author_name: 'Rajesh Patel',
-      author_role: 'Organic Farmer',
-      author_avatar: 'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=300&q=80',
-      title: 'Drip Fertigation Results in Hybrid Tomato Field',
-      content:
-        'Reduced irrigation power usage by 38% while achieving 140 Quintals expected yield using automated solenoid valves. Staking with local bamboo is keeping the fruit clusters clean off soil moisture.',
-      image_url: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=800&q=80',
-      post_type: 'crop_update',
-      crop_tag: '#Tomato #DripIrrigation #PunjabFarming',
-      likes_count: 312,
-      comments_count: 48,
-      is_liked: true,
-      created_at: '5 hours ago',
-    },
-    {
-      id: 'p3',
-      author_name: 'Suresh Kumar',
-      author_role: 'Farm Operator',
-      author_avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
-      title: 'Custom Harvester Combine Settings for Long Grain Basmati',
-      content:
-        'Ensure rotor speed is set below 650 RPM for Pusa 1121 to minimize grain breakage during morning harvest. Sharing blade height tips for zero lodging damage.',
-      post_type: 'post',
-      crop_tag: '#Paddy #FarmTips #Machinery',
-      likes_count: 95,
-      comments_count: 14,
-      is_liked: false,
-      created_at: 'Yesterday',
-    },
-  ]);
+  const [posts, setPosts] = useState<CommunityPost[]>([]);
+  const [experts, setExperts] = useState<ExpertProfile[]>([]);
+  const [stories] = useState<any[]>([]);
+  const [chatMessages, setChatMessages] = useState<{ sender: 'user' | 'expert'; text: string; time: string }[]>([]);
 
-  // Expert Network (Section 36)
-  const [experts] = useState<ExpertProfile[]>([
-    {
-      id: 'e1',
-      name: 'Dr. Ramesh Verma',
-      title: 'Senior Plant Pathologist',
-      specialization: 'Cereal Fungal Blights & Bio-Fungicides',
-      qualification: 'Ph.D. Agronomy (PAU Ludhiana)',
-      experienceYears: 18,
-      rating: 4.95,
-      consultationFee: 'Free (KVK Advisory)',
-      avatarUrl: 'https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=300&q=80',
-      location: 'PAU Extension Centre, Ludhiana',
-      verified: true,
-    },
-    {
-      id: 'e2',
-      name: 'Dr. Sunita Deshmukh',
-      title: 'Soil Organic Chemist',
-      specialization: 'NPK Soil Reclamation & Bio-Fertilizers',
-      qualification: 'M.Sc. Soil Science & Agricultural Chemistry',
-      experienceYears: 14,
-      rating: 4.88,
-      consultationFee: 'Free Extension Service',
-      avatarUrl: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80',
-      location: 'ICAR Regional Centre, Karnal',
-      verified: true,
-    },
-  ]);
-
-  // Success Stories (Section 35)
-  const [stories] = useState([
-    {
-      id: 'st1',
-      farmer: 'Harpreet Singh Sandhu',
-      location: 'Moga, Punjab',
-      crop: 'Direct Seeded Rice (DSR) + Sharbati Wheat',
-      farmSize: '22 Acres',
-      technique: 'Solar Drip Fertigation & Laser Levelling',
-      beforeYield: '18 Quintals / Acre (Conventional Flood)',
-      afterYield: '25.5 Quintals / Acre (DSR + Organic Neem Cake)',
-      incomeBoost: '+42% Net Annual Revenue',
-      story:
-        'Switching from traditional puddling to Direct Seeded Rice saved 35% diesel cost and 40% groundwater pumping time. The soil microbial count improved significantly within two cropping seasons.',
-      image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=800&q=80',
-    },
-  ]);
-
-  // Chat State (Section 37)
-  const [chatMessages, setChatMessages] = useState<{ sender: 'user' | 'expert'; text: string; time: string }[]>([
-    {
-      sender: 'expert',
-      text: 'Namaste Farmer Rajesh! Dr. Ramesh Verma here from PAU Ludhiana Extension. How is your Sharbati Wheat crop performing this week?',
-      time: '10:00 AM',
-    },
-    {
-      sender: 'user',
-      text: 'Good morning Doctor! The wheat is at flowering stage. We noticed slight leaf tip yellowing after yesterday morning mist.',
-      time: '10:05 AM',
-    },
-    {
-      sender: 'expert',
-      text: 'Check if there are pustules on the leaf underside. If it is only tip drying due to cold winds, a foliar spray of 0.5% potassium nitrate will help strengthen grain formation.',
-      time: '10:07 AM',
-    },
-  ]);
+  useEffect(() => {
+    let active = true;
+    const loadCommunity = async () => {
+      try {
+        if (isApiConfigured) {
+          const [postsRes, expRes] = await Promise.all([
+            api.get('/community/posts').catch(() => ({ data: [] })),
+            api.get('/community/experts').catch(() => ({ data: [] })),
+          ]);
+          if (active) {
+            if (Array.isArray(postsRes.data)) setPosts(postsRes.data);
+            if (Array.isArray(expRes.data)) {
+              setExperts(
+                expRes.data.map((e: any) => ({
+                  id: e.id,
+                  name: e.name,
+                  title: 'Verified Specialist',
+                  specialization: e.specialty || 'Agronomy',
+                  qualification: '',
+                  experienceYears: 0,
+                  rating: e.rating || 5.0,
+                  consultationFee: 'Verified Member',
+                  avatarUrl: e.avatar || '',
+                  location: e.location || '',
+                  verified: true,
+                }))
+              );
+            }
+          }
+        } else if (isSupabaseConfigured && supabase) {
+          const { data } = await supabase.from('community_posts').select('*').order('created_at', { ascending: false });
+          if (active && data) setPosts(data as CommunityPost[]);
+        }
+      } catch (err) {
+        console.warn('Unable to load live community hub:', err);
+      }
+    };
+    loadCommunity();
+    return () => {
+      active = false;
+    };
+  }, []);
   const [chatInput, setChatInput] = useState('');
 
   // Modals
@@ -186,13 +118,26 @@ export const CommunityPage: React.FC = () => {
     );
   };
 
-  const handleCreatePost = (e: React.FormEvent) => {
+  const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newPost: CommunityPost = {
+    let created: any = null;
+    if (isApiConfigured) {
+      try {
+        const res = await api.post('/community/posts', {
+          title: newPostTitle,
+          content: newPostContent,
+          post_type: 'post',
+        });
+        created = res.data;
+      } catch {
+        // ignore
+      }
+    }
+    const newPost: CommunityPost = created || {
       id: 'p-' + Date.now(),
-      author_name: user?.full_name || 'Rajesh Patel',
-      author_role: user?.role === 'farmer' ? 'Organic Farmer' : 'Agricultural Practitioner',
-      author_avatar: user?.avatar_url || 'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=300&q=80',
+      author_name: user?.full_name || user?.email || 'Member',
+      author_role: user?.role || 'farmer',
+      author_avatar: user?.avatar_url,
       title: newPostTitle,
       content: newPostContent,
       crop_tag: newPostHashtag,

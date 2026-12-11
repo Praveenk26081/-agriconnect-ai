@@ -17,8 +17,11 @@ import {
 } from 'lucide-react';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { GovernmentScheme } from '../../types';
+import { api, isApiConfigured } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
 export const GovtPage: React.FC = () => {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'schemes' | 'eligibility' | 'pmkisan'>('schemes');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -136,16 +139,35 @@ export const GovtPage: React.FC = () => {
     return matchesCat && matchesSearch;
   });
 
-  const handleTrackPMKisan = (e: React.FormEvent) => {
+  const handleTrackPMKisan = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isApiConfigured && regId.trim()) {
+      try {
+        const res = await api.post('/govt/pmkisan/status', { aadhaar_or_reg: regId.trim() });
+        if (res.data) {
+          setPmKisanStatus({
+            regNo: res.data.registration_id,
+            name: user?.full_name || res.data.beneficiary_name,
+            bankLinked: res.data.bank_account_linked,
+            accountSeeded: 'Verified via DBT Lookup',
+            lastInstallment: res.data.last_installment_paid,
+            nextInstallmentStatus: res.data.status,
+            status: res.data.status,
+          });
+          return;
+        }
+      } catch {
+        // show unavailable message below
+      }
+    }
     setPmKisanStatus({
-      regNo: `PMK-${regId || '98410283'}`,
-      name: 'Rajesh Patel',
-      bankLinked: true,
-      accountSeeded: 'State Bank of India (Ending in 4012)',
-      lastInstallment: '16th Installment (₹2,000) Credited on 15-Feb-2026',
-      nextInstallmentStatus: '17th Installment - Land & e-KYC Verification Completed',
-      status: 'Active & Verified',
+      regNo: regId.trim() || 'Not Verified',
+      name: user?.full_name || 'Authenticated Applicant',
+      bankLinked: false,
+      accountSeeded: 'Connect Backend API (`VITE_API_URL`) for live PM-Kisan DBT lookup',
+      lastInstallment: 'Unavailable offline',
+      nextInstallmentStatus: 'Requires Backend API Connection',
+      status: 'Offline / Pending Lookup',
     });
   };
 

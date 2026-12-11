@@ -10,10 +10,9 @@ export class LoginPage extends BasePage {
     this.submitBtn = By.css("form button[type='submit']");
     this.googleLoginBtn = By.xpath("//button[contains(., 'Continue with Google')]");
     this.forgotPasswordLink = By.xpath("//a[contains(@href, 'forgot-password')]");
-  }
-
-  demoRoleBtn(roleLabel) {
-    return By.xpath(`//button[@title='Login directly as ${roleLabel}']`);
+    this.registerLink = By.xpath("//a[contains(@href, 'register')]");
+    this.alertBanner = By.css("[role='alert']");
+    this.anyDemoBypassBtn = By.xpath("//button[contains(@title, 'Login directly as')]");
   }
 
   async openLogin() {
@@ -21,8 +20,9 @@ export class LoginPage extends BasePage {
     await this.waitVisible(this.brandHeading);
   }
 
-  async loginAsDemoRole(roleLabel) {
-    await this.click(this.demoRoleBtn(roleLabel));
-    await this.waitForUrlContains('/dashboard');
+  async signIn(email, password) {
+    await this.type(this.emailInput, email);
+    await this.type(this.passwordInput, password);
+    await this.click(this.submitBtn);
   }
 }

@@ -25,8 +25,8 @@ export const DigitalCardPage: React.FC = () => {
   const [isFlipped, setIsFlipped] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const agriId = user?.agriconnect_id || 'AC-FAR-ERD-000001';
-  const verificationUrl = `${window.location.origin}/verify/${agriId}`;
+  const agriId = user?.agriconnect_id || 'Pending ID';
+  const verificationUrl = `${window.location.origin}${import.meta.env.BASE_URL}verify/${agriId}`;
 
   const handlePrint = () => {
     window.print();

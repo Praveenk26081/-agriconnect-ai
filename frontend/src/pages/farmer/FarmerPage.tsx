@@ -32,6 +32,8 @@ import {
 } from 'lucide-react';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { useAuth } from '../../context/AuthContext';
+import { api, isApiConfigured } from '../../services/api';
+import { supabase, isSupabaseConfigured } from '../../services/supabase';
 import { Farm, Crop, CropExpense, CropYield } from '../../types';
 
 export const CROP_LIFECYCLE_STAGES = [
@@ -63,165 +65,63 @@ export const FarmerPage: React.FC = () => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'farms' | 'crops' | 'diary' | 'calculator' | 'expenses'>('crops');
 
-  // Farms State
-  const [farms, setFarms] = useState<Farm[]>(() => {
-    const saved = localStorage.getItem('agri_farms');
-    if (saved) {
+  const [farms, setFarms] = useState<Farm[]>([]);
+  const [crops, setCrops] = useState<Crop[]>([]);
+  const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>([]);
+  const [expenses, setExpenses] = useState<CropExpense[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadFarmerData = async () => {
       try {
-        return JSON.parse(saved);
-      } catch (e) {}
-    }
-    return [
-      {
-        id: '10000000-0000-0000-0000-000000000001',
-        farmer_id: user?.id || '00000000-0000-0000-0000-000000000001',
-        farm_name: 'Green Horizon Organic Farmland',
-        total_area_acres: 15.5,
-        soil_type: 'Alluvial Loam',
-        irrigation_source: 'Tube Well & Drip System',
-        address: 'Village GT Road, Samrala',
-        district: 'Ludhiana',
-        state: 'Punjab',
-        latitude: 30.901,
-        longitude: 75.8573,
-        farm_image_url: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=800&q=80',
-      },
-    ];
-  });
+        if (isApiConfigured) {
+          const [farmsRes, cropsRes, expRes, diaryRes] = await Promise.all([
+            api.get('/farmer/farms').catch(() => ({ data: [] })),
+            api.get('/farmer/crops').catch(() => ({ data: [] })),
+            api.get('/farmer/expenses').catch(() => ({ data: [] })),
+            api.get('/farmer/diary').catch(() => ({ data: [] })),
+          ]);
+          if (active) {
+            if (Array.isArray(farmsRes.data)) setFarms(farmsRes.data);
+            if (Array.isArray(cropsRes.data)) setCrops(cropsRes.data);
+            if (Array.isArray(expRes.data)) setExpenses(expRes.data);
+            if (Array.isArray(diaryRes.data)) setDiaryEntries(diaryRes.data);
+          }
+        } else if (isSupabaseConfigured && supabase && user?.id) {
+          const [farmsRes, cropsRes] = await Promise.all([
+            supabase.from('farms').select('*').eq('farmer_id', user.id),
+            supabase.from('crops').select('*'),
+          ]);
+          if (active) {
+            if (farmsRes.data) setFarms(farmsRes.data as Farm[]);
+            if (cropsRes.data) setCrops(cropsRes.data as Crop[]);
+          }
+        }
+      } catch (err) {
+        console.warn('Unable to load live farmer records:', err);
+      }
+    };
+    loadFarmerData();
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
-  // Crops State
-  const [crops, setCrops] = useState<Crop[]>(() => {
-    const saved = localStorage.getItem('agri_crops');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {}
-    }
-    return [
-      {
-        id: '20000000-0000-0000-0000-000000000001',
-        farm_id: '10000000-0000-0000-0000-000000000001',
-        crop_name: 'Sharbati Wheat',
-        variety: 'HD-2967 (Rust-Resistant)',
-        area_planted_acres: 8.0,
-        planting_date: '2025-11-15',
-        expected_harvest_date: '2026-04-10',
-        growth_stage: 'Flowering',
-        health_status: 'Optimal',
-        notes: 'Under drip fertigation with bio-neem organic cake.',
-      },
-      {
-        id: '20000000-0000-0000-0000-000000000002',
-        farm_id: '10000000-0000-0000-0000-000000000001',
-        crop_name: 'Hybrid Tomato',
-        variety: 'Abhinav High-Yield',
-        area_planted_acres: 4.0,
-        planting_date: '2026-01-10',
-        expected_harvest_date: '2026-05-15',
-        growth_stage: 'Fruit/Grain Development',
-        health_status: 'Optimal',
-        notes: 'Staking completed. High blossom count.',
-      },
-      {
-        id: '20000000-0000-0000-0000-000000000003',
-        farm_id: '10000000-0000-0000-0000-000000000001',
-        crop_name: 'Basmati Rice',
-        variety: 'Pusa 1121 Extra Long',
-        area_planted_acres: 3.5,
-        planting_date: '2026-06-20',
-        expected_harvest_date: '2026-10-30',
-        growth_stage: 'Vegetative Growth',
-        health_status: 'Healthy',
-        notes: 'Alternate Wetting & Drying irrigation schedule active.',
-      },
-    ];
-  });
-
-  // AI Crop Diary Entries (Section 11)
-  const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>([
-    {
-      id: 'd1',
-      cropName: 'Hybrid Tomato',
-      field: 'Field A - North Orchard',
-      weekNumber: 1,
-      date: '17-Jan-2026',
-      plantHeightCm: 12,
-      growthStage: 'Germination & Seedling',
-      imageUrl: 'https://images.unsplash.com/photo-1592417817098-8f3d6eb22521?auto=format&fit=crop&w=600&q=80',
-      observations: 'Uniform seedling emergence across all 4 raised beds. Drip lines tested.',
-      weatherNote: '22°C • Clear skies',
-    },
-    {
-      id: 'd2',
-      cropName: 'Hybrid Tomato',
-      field: 'Field A - North Orchard',
-      weekNumber: 2,
-      date: '24-Jan-2026',
-      plantHeightCm: 26,
-      growthStage: 'Vegetative Growth',
-      imageUrl: 'https://images.unsplash.com/photo-1598170845058-32b9d6a5da37?auto=format&fit=crop&w=600&q=80',
-      observations: 'Second true leaf cluster established. Bio-neem soil drench applied.',
-      weatherNote: '24°C • Light morning mist',
-    },
-    {
-      id: 'd3',
-      cropName: 'Hybrid Tomato',
-      field: 'Field A - North Orchard',
-      weekNumber: 3,
-      date: '31-Jan-2026',
-      plantHeightCm: 48,
-      growthStage: 'Early Flowering',
-      imageUrl: 'https://images.unsplash.com/photo-1592417817098-8f3d6eb22521?auto=format&fit=crop&w=600&q=80',
-      observations: 'Bamboo staking completed. First yellow flower clusters blooming.',
-      weatherNote: '26°C • Sunny',
-    },
-    {
-      id: 'd4',
-      cropName: 'Hybrid Tomato',
-      field: 'Field A - North Orchard',
-      weekNumber: 4,
-      date: '07-Feb-2026',
-      plantHeightCm: 68,
-      growthStage: 'Fruit Formation',
-      imageUrl: 'https://images.unsplash.com/photo-1582281298055-e25b84a30b0b?auto=format&fit=crop&w=600&q=80',
-      observations: 'Green fruit clusters developing (avg 8 fruits per branch). High vigour.',
-      weatherNote: '27.5°C • Moderate humidity',
-    },
-  ]);
-
-  // Expenses State (Section 12)
-  const [expenses, setExpenses] = useState<CropExpense[]>(() => {
-    const saved = localStorage.getItem('agri_expenses');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {}
-    }
-    return [
-      { id: 'e1', farm_id: 'f1', farmer_id: 'u1', category: 'Seeds', amount: 24000, description: 'Certified Sharbati Wheat HD-2967 (8 bags)', expense_date: '2025-11-10' },
-      { id: 'e2', farm_id: 'f1', farmer_id: 'u1', category: 'Fertilizer', amount: 38000, description: 'Organic Neem Cake & Bio-NPK Packs', expense_date: '2025-11-20' },
-      { id: 'e3', farm_id: 'f1', farmer_id: 'u1', category: 'Labour', amount: 45000, description: 'Field preparation & sowing team daily wages', expense_date: '2025-11-25' },
-      { id: 'e4', farm_id: 'f1', farmer_id: 'u1', category: 'Irrigation', amount: 12500, description: 'Drip lateral filter maintenance & electricity', expense_date: '2025-12-15' },
-      { id: 'e5', farm_id: 'f1', farmer_id: 'u1', category: 'Pesticide', amount: 18000, description: 'Bio-fungicide spray & organic pest repellent', expense_date: '2026-01-14' },
-      { id: 'e6', farm_id: 'f1', farmer_id: 'u1', category: 'Equipment', amount: 16000, description: 'Tractor rotavator hiring for 12 hours', expense_date: '2026-01-20' },
-    ];
-  });
-
-  // Crop Expense & Profit Calculator Inputs (Section 12)
-  const [calcCropName, setCalcCropName] = useState('Sharbati Wheat');
-  const [calcAcres, setCalcAcres] = useState(8.0);
-  const [calcExpectedYieldQtl, setCalcExpectedYieldQtl] = useState(165); // Quintals
-  const [calcSellingPricePerQtl, setCalcSellingPricePerQtl] = useState(2425); // ₹/Qtl
+  // Crop Expense & Profit Calculator Inputs
+  const [calcCropName, setCalcCropName] = useState('');
+  const [calcAcres, setCalcAcres] = useState(1);
+  const [calcExpectedYieldQtl, setCalcExpectedYieldQtl] = useState(0);
+  const [calcSellingPricePerQtl, setCalcSellingPricePerQtl] = useState(0);
 
   // Itemized costs for calculator
-  const [calcCostSeeds, setCalcCostSeeds] = useState(24000);
-  const [calcCostFertilizer, setCalcCostFertilizer] = useState(38000);
-  const [calcCostPesticides, setCalcCostPesticides] = useState(18000);
-  const [calcCostLabour, setCalcCostLabour] = useState(45000);
-  const [calcCostIrrigation, setCalcCostIrrigation] = useState(12500);
-  const [calcCostMachinery, setCalcCostMachinery] = useState(16000);
-  const [calcCostTransport, setCalcCostTransport] = useState(8000);
-  const [calcCostOther, setCalcCostOther] = useState(6000);
+  const [calcCostSeeds, setCalcCostSeeds] = useState(0);
+  const [calcCostFertilizer, setCalcCostFertilizer] = useState(0);
+  const [calcCostPesticides, setCalcCostPesticides] = useState(0);
+  const [calcCostLabour, setCalcCostLabour] = useState(0);
+  const [calcCostIrrigation, setCalcCostIrrigation] = useState(0);
+  const [calcCostMachinery, setCalcCostMachinery] = useState(0);
+  const [calcCostTransport, setCalcCostTransport] = useState(0);
+  const [calcCostOther, setCalcCostOther] = useState(0);
 
   // Dynamic Calculator Outputs (Section 12 Formulae)
   const calcTotalCost =
@@ -259,40 +159,47 @@ export const FarmerPage: React.FC = () => {
   const [showAddExpenseModal, setShowAddExpenseModal] = useState(false);
 
   // Form State for Add Crop
-  const [newCropName, setNewCropName] = useState('Sharbati Wheat');
-  const [newCropVariety, setNewCropVariety] = useState('HD-3086');
-  const [newCropAcres, setNewCropAcres] = useState('5.0');
-  const [newCropPlantingDate, setNewCropPlantingDate] = useState('2026-03-01');
-  const [newCropHarvestDate, setNewCropHarvestDate] = useState('2026-07-15');
+  const [newCropName, setNewCropName] = useState('');
+  const [newCropVariety, setNewCropVariety] = useState('');
+  const [newCropAcres, setNewCropAcres] = useState('');
+  const [newCropPlantingDate, setNewCropPlantingDate] = useState(new Date().toISOString().split('T')[0]);
+  const [newCropHarvestDate, setNewCropHarvestDate] = useState('');
   const [newCropStage, setNewCropStage] = useState('Sowing');
-  const [newCropHealth, setNewCropHealth] = useState('Optimal');
+  const [newCropHealth, setNewCropHealth] = useState('Healthy');
 
   // Form State for Add Diary
-  const [diaryCrop, setDiaryCrop] = useState('Hybrid Tomato');
-  const [diaryHeight, setDiaryHeight] = useState('75');
+  const [diaryCrop, setDiaryCrop] = useState('');
+  const [diaryHeight, setDiaryHeight] = useState('');
   const [diaryObs, setDiaryObs] = useState('');
 
   // Form State for Add Expense
   const [newExpenseCat, setNewExpenseCat] = useState('Seeds');
-  const [newExpenseAmt, setNewExpenseAmt] = useState('15000');
+  const [newExpenseAmt, setNewExpenseAmt] = useState('');
   const [newExpenseDesc, setNewExpenseDesc] = useState('');
-  const [newExpenseDate, setNewExpenseDate] = useState('2026-03-01');
+  const [newExpenseDate, setNewExpenseDate] = useState(new Date().toISOString().split('T')[0]);
 
   // Handlers
-  const handleAddCrop = (e: React.FormEvent) => {
+  const handleAddCrop = async (e: React.FormEvent) => {
     e.preventDefault();
     const newCrop: Crop = {
-      id: 'crop-' + Math.random().toString(36).substring(2, 9),
-      farm_id: farms[0]?.id || 'f1',
+      id: 'crop-' + Date.now(),
+      farm_id: farms[0]?.id || 'primary',
       crop_name: newCropName,
       variety: newCropVariety,
-      area_planted_acres: parseFloat(newCropAcres) || 4.0,
+      area_planted_acres: parseFloat(newCropAcres) || 1.0,
       planting_date: newCropPlantingDate,
       expected_harvest_date: newCropHarvestDate,
       growth_stage: newCropStage,
       health_status: newCropHealth,
       notes: 'Active cultivation cycle logged',
     };
+    if (isApiConfigured) {
+      try {
+        await api.post('/farmer/crops', newCrop);
+      } catch {
+        // ignore if offline
+      }
+    }
     setCrops([newCrop, ...crops]);
     setShowAddCropModal(false);
   };

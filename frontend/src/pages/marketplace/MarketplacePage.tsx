@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { api, isApiConfigured } from '../../services/api';
+import { supabase, isSupabaseConfigured } from '../../services/supabase';
 import {
   Store,
   Search,
@@ -44,113 +46,32 @@ export const MarketplacePage: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState<'upi' | 'card' | 'cod'>('upi');
   const [orderSuccess, setOrderSuccess] = useState<Order | null>(null);
 
-  // Products Database
-  const [products] = useState<MarketplaceProduct[]>([
-    {
-      id: '30000000-0000-0000-0000-000000000001',
-      seller_id: '00000000-0000-0000-0000-000000000001',
-      seller_name: 'Rajesh Patel (Ludhiana Organic Farm)',
-      title: 'Certified Organic Sharbati Wheat',
-      category: 'direct_farmer',
-      description: 'Grade-A 100% naturally grown Sharbati Wheat, chemical-free and moisture tested (11.5%). Direct from field harvest.',
-      price_per_unit: 42.0,
-      unit: 'kg',
-      quantity_available: 4500,
-      location_district: 'Ludhiana',
-      location_state: 'Punjab',
-      image_url: 'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=600&q=80',
-      is_organic: true,
-      is_verified_seller: true,
-      harvest_date: '15-Apr-2026',
-      rating: 4.9,
-    },
-    {
-      id: '30000000-0000-0000-0000-000000000002',
-      seller_id: '00000000-0000-0000-0000-000000000001',
-      seller_name: 'Green Horizon Farm',
-      title: 'Fresh Harvest Vine Tomatoes',
-      category: 'direct_farmer',
-      description: 'Firm, juicy, naturally ripened farm tomatoes harvested daily. Zero cold-storage preservatives.',
-      price_per_unit: 28.0,
-      unit: 'kg',
-      quantity_available: 1200,
-      location_district: 'Ludhiana',
-      location_state: 'Punjab',
-      image_url: 'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=600&q=80',
-      is_organic: true,
-      is_verified_seller: true,
-      harvest_date: 'Daily Harvest',
-      rating: 4.8,
-    },
-    {
-      id: '30000000-0000-0000-0000-000000000003',
-      seller_id: '00000000-0000-0000-0000-000000000002',
-      seller_name: 'Karnal Agri Seeds & Inputs',
-      title: 'Pusa Basmati 1121 Certified Seed (10kg)',
-      category: 'seeds',
-      description: 'Certified pedigree high-yielding seed batch with 98% germination guarantee and fungicide pre-treatment.',
-      price_per_unit: 850.0,
-      unit: 'bag',
-      quantity_available: 240,
-      location_district: 'Karnal',
-      location_state: 'Haryana',
-      image_url: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80',
-      is_organic: false,
-      is_verified_seller: true,
-      rating: 4.9,
-    },
-    {
-      id: '30000000-0000-0000-0000-000000000004',
-      seller_id: '00000000-0000-0000-0000-000000000003',
-      seller_name: 'Bio-Neem Agri Organics',
-      title: 'Cold-Pressed Neem Cake Fertilizer (50kg)',
-      category: 'fertilizers',
-      description: '100% pure organic neem cake with high Azadirachtin content for natural nematode and root-pest protection.',
-      price_per_unit: 1450.0,
-      unit: 'bag',
-      quantity_available: 180,
-      location_district: 'Bathinda',
-      location_state: 'Punjab',
-      image_url: 'https://images.unsplash.com/photo-1589923188900-85dae523342b?auto=format&fit=crop&w=600&q=80',
-      is_organic: true,
-      is_verified_seller: true,
-      rating: 4.75,
-    },
-    {
-      id: '30000000-0000-0000-0000-000000000005',
-      seller_id: '00000000-0000-0000-0000-000000000004',
-      seller_name: 'Punjab Dairy & Livestock Farm',
-      title: 'High-Yield Murrah Buffalo (Second Lactation)',
-      category: 'livestock',
-      description: 'Healthy vaccinated Murrah breed buffalo yielding 16-18 Litres/day. Veterinary certificate & pedigree papers included.',
-      price_per_unit: 85000.0,
-      unit: 'animal',
-      quantity_available: 3,
-      location_district: 'Sangrur',
-      location_state: 'Punjab',
-      image_url: 'https://images.unsplash.com/photo-1570042225831-d98fa7577f1e?auto=format&fit=crop&w=600&q=80',
-      is_organic: false,
-      is_verified_seller: true,
-      rating: 4.95,
-    },
-    {
-      id: '30000000-0000-0000-0000-000000000006',
-      seller_id: '00000000-0000-0000-0000-000000000005',
-      seller_name: 'Kisan Solar & Drip Machinery',
-      title: 'Automated 1-Acre Drip Irrigation Kit',
-      category: 'equipment',
-      description: 'Complete 16mm inline lateral kit with disk filters, venturi injector, and pressure gauges. KUSUM subsidy eligible.',
-      price_per_unit: 18500.0,
-      unit: 'kit',
-      quantity_available: 45,
-      location_district: 'Patiala',
-      location_state: 'Punjab',
-      image_url: 'https://images.unsplash.com/photo-1563514227147-6d2ff665a6a0?auto=format&fit=crop&w=600&q=80',
-      is_organic: false,
-      is_verified_seller: true,
-      rating: 4.85,
-    },
-  ]);
+  // Live Marketplace Products
+  const [products, setProducts] = useState<MarketplaceProduct[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const loadProducts = async () => {
+      try {
+        if (isApiConfigured) {
+          const res = await api.get('/marketplace/products');
+          if (active && Array.isArray(res.data)) setProducts(res.data);
+        } else if (isSupabaseConfigured && supabase) {
+          const { data } = await supabase.from('marketplace_products').select('*');
+          if (active && data) setProducts(data as MarketplaceProduct[]);
+        }
+      } catch (err) {
+        console.warn('Unable to load marketplace products:', err);
+      } finally {
+        if (active) setLoadingProducts(false);
+      }
+    };
+    loadProducts();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const categories = [
     { key: 'all', label: 'All Listings' },
@@ -195,18 +116,45 @@ export const MarketplacePage: React.FC = () => {
 
   const cartTotalAmount = cart.reduce((sum, item) => sum + item.product.price_per_unit * item.quantity, 0);
 
-  const handleCheckout = () => {
-    const newOrder: Order = {
-      id: 'ORD-' + Math.floor(100000 + Math.random() * 900000),
-      buyer_id: user?.id || 'u1',
-      buyer_name: user?.full_name || 'Anita Sharma (Buyer)',
+  const handleCheckout = async () => {
+    if (!user) return;
+    const addr = [user.district, user.state].filter(Boolean).join(', ') || 'Registered Delivery Address';
+    try {
+      if (isApiConfigured && selectedProduct) {
+        const res = await api.post('/marketplace/orders', {
+          product_id: selectedProduct.id,
+          quantity: orderQuantity,
+          shipping_address: addr,
+          payment_reference: paymentMethod,
+        });
+        if (res.data?.order) {
+          setOrderSuccess({
+            id: res.data.order.id,
+            buyer_id: user.id,
+            buyer_name: user.full_name,
+            total_amount: res.data.order.total_amount,
+            status: res.data.order.status,
+            shipping_address: addr,
+            payment_status: 'SUCCESS',
+            created_at: new Date().toISOString(),
+          });
+          setCart([]);
+          return;
+        }
+      }
+    } catch {
+      return;
+    }
+    setOrderSuccess({
+      id: 'ORD-' + Date.now(),
+      buyer_id: user.id,
+      buyer_name: user.full_name,
       total_amount: selectedProduct ? selectedProduct.price_per_unit * orderQuantity : cartTotalAmount,
       status: 'confirmed',
-      shipping_address: 'Village GT Road, Samrala, Ludhiana, Punjab - 141114',
-      payment_status: 'SUCCESS',
+      shipping_address: addr,
+      payment_status: 'PENDING',
       created_at: new Date().toISOString(),
-    };
-    setOrderSuccess(newOrder);
+    });
     setCart([]);
   };
 

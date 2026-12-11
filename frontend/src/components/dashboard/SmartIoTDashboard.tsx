@@ -65,31 +65,37 @@ export const SmartIoTDashboard: React.FC = () => {
       </div>
 
       {/* Sensor Metrics Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-        {sensors.map((s) => (
-          <div
-            key={s.id}
-            className="p-3.5 rounded-2xl bg-[#FFFDF7] border border-stone-200/90 space-y-2 hover:border-[#2E7D32] transition-colors"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold text-[#546E7A] truncate">{s.field_name}</span>
-              <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-100 text-[#1B5E20]">
-                {s.protocol}
-              </span>
-            </div>
+      {sensors.length === 0 ? (
+        <div className="py-8 text-center text-xs text-[#546E7A] bg-[#FFFDF7] rounded-2xl border border-stone-200">
+          No IoT sensors connected yet. Connect a hardware sensor in Settings to stream live telemetry.
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          {sensors.map((s) => (
+            <div
+              key={s.id}
+              className="p-3.5 rounded-2xl bg-[#FFFDF7] border border-stone-200/90 space-y-2 hover:border-[#2E7D32] transition-colors"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold text-[#546E7A] truncate">{s.field_name}</span>
+                <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-100 text-[#1B5E20]">
+                  {s.protocol}
+                </span>
+              </div>
 
-            <div>
-              <span className="text-[11px] font-bold text-[#263238] block truncate">{s.name}</span>
-              <span className="text-base font-black text-[#2E7D32] block tracking-tight mt-0.5">{s.value}</span>
-            </div>
+              <div>
+                <span className="text-[11px] font-bold text-[#263238] block truncate">{s.name}</span>
+                <span className="text-base font-black text-[#2E7D32] block tracking-tight mt-0.5">{s.value}</span>
+              </div>
 
-            <div className="pt-1.5 border-t border-stone-100 flex items-center justify-between text-[10px] text-[#546E7A]">
-              <span>🔋 {s.battery_level}%</span>
-              <span>{s.last_updated}</span>
+              <div className="pt-1.5 border-t border-stone-100 flex items-center justify-between text-[10px] text-[#546E7A]">
+                <span>{s.battery_level}%</span>
+                <span>{s.last_updated}</span>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

@@ -67,19 +67,7 @@ DEFAULT_USER_PREFERENCES: Dict[str, Any] = {
     },
 }
 
-DEFAULT_IOT_DEVICES: List[Dict[str, Any]] = [
-    {
-        "id": "iot-001",
-        "device_name": "Field A Soil Moisture Probe #1",
-        "device_type": "Soil Moisture",
-        "sensor_model": "Capacitive v2.0 (ESP32 LoRa)",
-        "location_field": "Field A - Tomato",
-        "mac_address": "24:6F:28:B4:89:12",
-        "battery_level": 92,
-        "status": "online",
-        "last_reading": "72% VWC (Optimal)",
-    },
-]
+DEFAULT_IOT_DEVICES: List[Dict[str, Any]] = []
 
 # Per-user isolated stores (prevents cross-tenant state pollution)
 USER_PREFERENCES_STORE: Dict[str, Dict[str, Any]] = {}
@@ -112,7 +100,7 @@ def update_user_preferences(
 def get_iot_devices(current_user: dict = Depends(get_current_user)):
     """Retrieve authenticated user's IoT sensors and telemetry gateways."""
     uid = current_user["id"]
-    devices = USER_IOT_DEVICES_STORE.setdefault(uid, copy.deepcopy(DEFAULT_IOT_DEVICES))
+    devices = USER_IOT_DEVICES_STORE.setdefault(uid, [])
     return {"status": "success", "devices": devices}
 
 
@@ -123,7 +111,7 @@ def register_iot_device(
 ):
     """Register a new agricultural sensor node scoped to the authenticated user."""
     uid = current_user["id"]
-    devices = USER_IOT_DEVICES_STORE.setdefault(uid, copy.deepcopy(DEFAULT_IOT_DEVICES))
+    devices = USER_IOT_DEVICES_STORE.setdefault(uid, [])
     device_data = payload.model_dump()
     device_data["id"] = f"iot-{len(devices) + 1:03d}"
     device_data["owner_id"] = uid

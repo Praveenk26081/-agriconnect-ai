@@ -8,14 +8,20 @@ export const ForgotPasswordPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const { resetPassword } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg('');
     setLoading(true);
-    await resetPassword(email);
+    const res = await resetPassword(email);
     setLoading(false);
-    setSent(true);
+    if (res.success) {
+      setSent(true);
+    } else {
+      setErrorMsg(res.error || 'Unable to process password reset request.');
+    }
   };
 
   return (
@@ -25,22 +31,29 @@ export const ForgotPasswordPage: React.FC = () => {
           <Sprout className="w-8 h-8 text-white" />
         </div>
         <h2 className="text-2xl font-extrabold text-white">Reset Account Password</h2>
-        <p className="text-xs text-slate-400 mt-1 mb-6">Enter your registered email address to receive password recovery instructions</p>
+        <p className="text-xs text-slate-400 mt-1 mb-6">
+          Enter your registered email address to receive password recovery instructions
+        </p>
+
+        {errorMsg && (
+          <div className="mb-4 p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs flex items-center space-x-2 text-left">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
         {!sent ? (
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <div className="relative text-left">
-                <Mail className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="rajesh.farmer@agriconnect.ai"
-                  className="w-full bg-slate-900/80 border border-emerald-500/20 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                />
-              </div>
+            <div className="relative text-left">
+              <Mail className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.com"
+                className="w-full bg-slate-900/80 border border-emerald-500/20 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              />
             </div>
 
             <button

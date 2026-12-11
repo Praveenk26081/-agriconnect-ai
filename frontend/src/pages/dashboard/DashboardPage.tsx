@@ -41,12 +41,13 @@ export const DashboardPage: React.FC = () => {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [selectedCropStage, setSelectedCropStage] = useState('Fruit/Grain Development');
 
-  const district = user?.district || 'Erode';
-  const state = user?.state || 'Tamil Nadu';
+  const district = user?.district || user?.location_city || '';
+  const state = user?.state || user?.location_state || '';
+  const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
     loadFields();
-  }, []);
+  }, [user?.id]);
 
   const loadFields = async () => {
     const data = await getFarmerFields(user?.id);
@@ -54,11 +55,11 @@ export const DashboardPage: React.FC = () => {
   };
 
   const healthScore = calculateFarmHealthScore(fields);
-
-  // Total farm financials aggregated across fields
+  const totalAcres = fields.reduce((sum, f) => sum + (f.area_acres || 0), 0);
   const totalCost = fields.reduce((sum, f) => sum + (f.expenses_amount || 0), 0);
   const totalRevenue = fields.reduce((sum, f) => sum + (f.expected_revenue_amount || 0), 0);
   const totalProfit = totalRevenue - totalCost;
+  const roiMarginPct = totalCost > 0 ? Math.round(((totalProfit / totalCost) * 100) * 10) / 10 : 0;
 
   // Lifecycle stages
   const stages = [
@@ -84,11 +85,13 @@ export const DashboardPage: React.FC = () => {
             </h1>
           </div>
           <p className="text-xs sm:text-sm font-bold text-[#6D4C41] mt-0.5 flex flex-wrap items-center gap-1.5">
-            <span>Farmer • Trader • Expert</span>
-            <span>•</span>
-            <span className="text-[#2E7D32]">29°C</span>
-            <span>•</span>
-            <span>{district}, {state}</span>
+            <span className="uppercase">{role.replace('_', ' ')}</span>
+            {(district || state) && (
+              <>
+                <span>•</span>
+                <span>{[district, state].filter(Boolean).join(', ')}</span>
+              </>
+            )}
           </p>
         </div>
 
@@ -113,9 +116,11 @@ export const DashboardPage: React.FC = () => {
             title="View Realtime Notifications"
           >
             <Bell className="w-4 h-4 text-[#2E7D32]" />
-            <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white font-bold text-[9px] flex items-center justify-center">
-              2
-            </span>
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white font-bold text-[9px] flex items-center justify-center">
+                {unreadCount}
+              </span>
+            )}
           </button>
 
           {/* Profile Button */}
@@ -125,13 +130,19 @@ export const DashboardPage: React.FC = () => {
             className="flex items-center space-x-2 p-1.5 pr-3 rounded-2xl border border-stone-200 bg-white hover:bg-stone-50 shadow-xs transition-all"
             title="View Profile & Settings"
           >
-            <img
-              src={user?.avatar_url || 'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=300&q=80'}
-              alt={user?.full_name}
-              className="w-7 h-7 rounded-xl object-cover ring-1 ring-[#2E7D32]"
-            />
+            {user?.avatar_url ? (
+              <img
+                src={user.avatar_url}
+                alt={user?.full_name || 'Member'}
+                className="w-7 h-7 rounded-xl object-cover ring-1 ring-[#2E7D32]"
+              />
+            ) : (
+              <div className="w-7 h-7 rounded-xl bg-[#2E7D32] text-white flex items-center justify-center text-xs font-black">
+                {(user?.full_name || 'M').charAt(0).toUpperCase()}
+              </div>
+            )}
             <span className="text-xs font-bold text-[#263238] hidden sm:inline">
-              {user?.full_name?.split(' ')[0] || 'Rajesh'}
+              {user?.full_name?.split(' ')[0] || 'Account'}
             </span>
           </button>
         </div>
@@ -169,13 +180,15 @@ export const DashboardPage: React.FC = () => {
             <div>
               <h3 className="text-sm font-black text-[#263238]">My Crops & Botanical Lifecycle Stage</h3>
               <p className="text-[11px] text-[#546E7A] font-medium">
-                Active parcel: Field A (Hybrid Tomato • Abhinav High-Yield)
+                {fields.length > 0
+                  ? `Active parcel: ${fields[0].field_name} (${fields[0].crop_name})`
+                  : 'No crop parcels logged yet — add a field via Quick Action'}
               </p>
             </div>
           </div>
 
           <span className="text-xs font-bold text-[#1B5E20] bg-[#E8F5E9] px-3 py-1 rounded-xl">
-            Harvest: 72 Days Remaining
+            {fields[0]?.expected_harvest_date ? `Target Harvest: ${fields[0].expected_harvest_date}` : `${fields.length} Parcels`}
           </span>
         </div>
 
@@ -221,23 +234,25 @@ export const DashboardPage: React.FC = () => {
 
             <div className="text-center py-4 space-y-1">
               <span className="text-5xl font-black text-[#2E7D32] tracking-tight">{healthScore}%</span>
-              <p className="text-xs font-bold text-[#263238]">Overall Agronomic Vitality: Optimal</p>
-              <p className="text-[11px] text-[#546E7A]">Based on 3 field parcels, soil moisture & leaf vision</p>
+              <p className="text-xs font-bold text-[#263238]">
+                {fields.length > 0 ? 'Computed from Registered Field Parcels' : 'Add a field parcel to compute Farm Health Score'}
+              </p>
+              <p className="text-[11px] text-[#546E7A]">Tracking {fields.length} active parcel(s)</p>
             </div>
           </div>
 
           <div className="space-y-1.5 text-xs text-[#546E7A] bg-[#FFFDF7] p-3 rounded-2xl border border-stone-200">
             <div className="flex justify-between">
-              <span>Soil Moisture Index:</span>
-              <span className="font-bold text-[#2E7D32]">92% Optimal</span>
+              <span>Registered Area:</span>
+              <span className="font-bold text-[#2E7D32]">{totalAcres.toFixed(1)} Acres</span>
             </div>
             <div className="flex justify-between">
-              <span>Pest & Pathogen Risk:</span>
-              <span className="font-bold text-[#2E7D32]">Low Spore Count</span>
+              <span>Crop Health Signals:</span>
+              <span className="font-bold text-[#2E7D32]">{fields[0]?.health_status || 'None Logged'}</span>
             </div>
             <div className="flex justify-between">
-              <span>Irrigation Adequacy:</span>
-              <span className="font-bold text-[#2E7D32]">100% Scheduled</span>
+              <span>Irrigation Status:</span>
+              <span className="font-bold text-[#2E7D32]">{fields[0]?.irrigation_status || 'Not Configured'}</span>
             </div>
           </div>
         </div>
@@ -288,7 +303,9 @@ export const DashboardPage: React.FC = () => {
             <DollarSign className="w-4 h-4 text-[#2E7D32]" />
             <h3 className="text-sm font-black text-[#263238]">Digital Twin Farm Financial Economics</h3>
           </div>
-          <span className="text-xs font-bold text-[#546E7A]">3 Active Parcels (15.5 Acres)</span>
+          <span className="text-xs font-bold text-[#546E7A]">
+            {fields.length} Active Parcel(s) ({totalAcres.toFixed(1)} Acres)
+          </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
@@ -297,7 +314,7 @@ export const DashboardPage: React.FC = () => {
             <span className="text-xl font-black text-rose-700 mt-1 block">
               ₹{totalCost.toLocaleString()}
             </span>
-            <span className="text-[10px] text-[#546E7A]">Seeds, Fertilizer, Labour, Machinery</span>
+            <span className="text-[10px] text-[#546E7A]">Computed from registered field expenses</span>
           </div>
 
           <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200">
@@ -305,7 +322,7 @@ export const DashboardPage: React.FC = () => {
             <span className="text-xl font-black text-[#2E7D32] mt-1 block">
               ₹{totalRevenue.toLocaleString()}
             </span>
-            <span className="text-[10px] text-[#546E7A]">At current Mandi price index</span>
+            <span className="text-[10px] text-[#546E7A]">Aggregated across active crops</span>
           </div>
 
           <div className="p-4 rounded-2xl bg-[#E8F5E9] border border-[#2E7D32]/30">
@@ -313,7 +330,7 @@ export const DashboardPage: React.FC = () => {
             <span className="text-xl font-black text-[#1B5E20] mt-1 block">
               ₹{totalProfit.toLocaleString()}
             </span>
-            <span className="text-[10px] text-[#1B5E20] font-bold">Margin: +73.2% ROI</span>
+            <span className="text-[10px] text-[#1B5E20] font-bold">Margin: {roiMarginPct}% ROI</span>
           </div>
         </div>
       </div>

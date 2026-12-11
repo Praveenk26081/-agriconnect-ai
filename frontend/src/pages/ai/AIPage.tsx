@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { GlassCard } from '../../components/ui/GlassCard';
 import { useAuth } from '../../context/AuthContext';
+import { api, isApiConfigured } from '../../services/api';
 import { DiseaseScanResult } from '../../types';
 
 export const AIPage: React.FC = () => {
@@ -32,33 +33,17 @@ export const AIPage: React.FC = () => {
   // Scanner State
   const [selectedCrop, setSelectedCrop] = useState('Tomato');
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<DiseaseScanResult | null>(null);
-  const [scanHistory, setScanHistory] = useState<any[]>([
-    {
-      id: 's1',
-      crop: 'Tomato',
-      disease: 'Early Blight (Alternaria solani)',
-      confidence: 96.4,
-      date: '24-Feb-2026',
-      status: 'Treated with Bio-Neem',
-    },
-    {
-      id: 's2',
-      crop: 'Sharbati Wheat',
-      disease: 'Healthy Leaf Canopy',
-      confidence: 99.1,
-      date: '18-Feb-2026',
-      status: 'Optimal Health',
-    },
-  ]);
+  const [scanHistory, setScanHistory] = useState<any[]>([]);
 
   // Copilot Chat State
   const [chatMessages, setChatMessages] = useState<{ sender: 'user' | 'ai'; text: string; time: string }[]>([
     {
       sender: 'ai',
-      text: `Hello ${user?.full_name?.split(' ')[0] || 'Farmer Rajesh'}! I am your AgriConnect AI Farm Copilot. I have context on your 15.5-acre farmland in Ludhiana, Punjab (Sharbati Wheat, Tomato, Basmati Rice). How can I assist your farm today?`,
-      time: '08:30 AM',
+      text: `Hello ${user?.full_name?.split(' ')[0] || 'Member'}! I am your AgriConnect AI Farm Copilot. Ask any question about crop disease diagnostics, soil nutrients, or irrigation scheduling.`,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
   const [inputQuery, setInputQuery] = useState('');
@@ -78,51 +63,13 @@ export const AIPage: React.FC = () => {
   const [potassium, setPotassium] = useState(40);
   const [ph, setPh] = useState(6.8);
   const [waterAvail, setWaterAvail] = useState('High (Canal + Tube Well)');
-  const [recommendations, setRecommendations] = useState<any[] | null>([
-    {
-      crop: 'Sharbati Wheat (HD-2967)',
-      score: 96.5,
-      duration: '135 - 145 Days',
-      expectedYield: '20 - 24 Quintals/acre',
-      costPerAcre: '₹14,500',
-      expectedRevenue: '₹54,000 / acre',
-      risk: 'Low',
-      waterNeed: 'Medium (4 irrigations)',
-      profitPotential: 'High (₹39,500 net/acre)',
-      reason: 'Optimal soil pH (6.8) and balanced N-P-K in Ludhiana alluvial belt.',
-    },
-    {
-      crop: 'Hybrid Tomato (Abhinav)',
-      score: 93.0,
-      duration: '110 - 125 Days',
-      expectedYield: '32 - 38 Tons/acre',
-      costPerAcre: '₹28,000',
-      expectedRevenue: '₹1,12,000 / acre',
-      risk: 'Medium',
-      waterNeed: 'High (Drip fertigation)',
-      profitPotential: 'Very High (₹84,000 net/acre)',
-      reason: 'Favorable spring temperatures for heavy flowering and high fruit set.',
-    },
-  ]);
+  const [recommendations, setRecommendations] = useState<any[] | null>(null);
 
   // Yield Prediction State
-  const [yieldCrop, setYieldCrop] = useState('Sharbati Wheat');
-  const [yieldAcres, setYieldAcres] = useState(8.0);
-  const [irrigationMode, setIrrigationMode] = useState('Tube Well & Drip');
-  const [yieldResult, setYieldResult] = useState<any | null>({
-    crop: 'Sharbati Wheat',
-    predictedRange: '165 - 180 Quintals',
-    perAcre: '20.6 - 22.5 Quintals / Acre',
-    confidence: '95.4% (Gradient Boosting Regression)',
-    revenueEstimate: '₹4,00,125 - ₹4,36,500',
-    riskLevel: 'Low Risk',
-    factors: [
-      'Optimal soil moisture retention in alluvial clay loam',
-      'Timely sowing completed within November window',
-      'Weather telemetry shows low fungal humidity index for March',
-    ],
-    agronomicTip: 'Apply 0.5% potassium nitrate foliar spray at grain filling to boost thousand-grain weight by 8%.',
-  });
+  const [yieldCrop, setYieldCrop] = useState('');
+  const [yieldAcres, setYieldAcres] = useState(1.0);
+  const [irrigationMode, setIrrigationMode] = useState('Drip Irrigation');
+  const [yieldResult, setYieldResult] = useState<any | null>(null);
 
   // Multilingual Speech Synthesis Helper
   const speakAdvice = (text: string, langCode: string) => {
@@ -141,56 +88,55 @@ export const AIPage: React.FC = () => {
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
+      setSelectedFile(file);
       const reader = new FileReader();
       reader.onload = () => {
         setSelectedImage(reader.result as string);
-        runScan();
+        runScan(file);
       };
       reader.readAsDataURL(file);
     }
   };
 
-  const runScan = () => {
+  const runScan = async (fileOverride?: File) => {
+    const fileToSend = fileOverride || selectedFile;
+    if (!fileToSend) return;
     setScanning(true);
     setScanResult(null);
-    setTimeout(() => {
+    try {
+      if (isApiConfigured) {
+        const formData = new FormData();
+        formData.append('file', fileToSend);
+        formData.append('crop_hint', selectedCrop);
+        const res = await api.post('/ai/diagnose', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        if (res.data) {
+          setScanResult(res.data);
+          setScanHistory((prev) => [
+            {
+              id: 's-' + Date.now(),
+              crop: res.data.crop_name || selectedCrop,
+              disease: res.data.detected_disease,
+              confidence: res.data.confidence_score,
+              date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+              status: 'Diagnosed (Live API)',
+            },
+            ...prev,
+          ]);
+        }
+      }
+    } catch {
+      // keep result null if AI backend unreachable
+    } finally {
       setScanning(false);
-      const newScan: DiseaseScanResult = {
-        crop_name: selectedCrop,
-        detected_disease: 'Tomato Early Blight (Alternaria solani)',
-        confidence_score: 97.4,
-        severity: 'Moderate',
-        organic_remedy:
-          'Remove infected lower foliage. Spray Bio-Neem organic formulation (5 ml / liter) or Copper Oxychloride 50 WP @ 2.5 g/L early in the morning.',
-        chemical_remedy:
-          'Foliar spray with Mancozeb 75% WP @ 2g/L or Azoxystrobin 23% SC @ 1 ml/L at 10-day intervals. Ensure complete coverage of leaf undersides.',
-        preventative_steps: [
-          'Maintain 60cm plant spacing for adequate air circulation.',
-          'Avoid overhead sprinkler irrigation; continue using root-zone drip system.',
-          'Rotate with non-solanaceous legume crops in the next Kharif cycle.',
-        ],
-        disclaimer:
-          'Recommended according to crop and label guidance. Consult a qualified agricultural expert before applying chemical treatments.',
-      };
-      setScanResult(newScan);
-      setScanHistory([
-        {
-          id: 's-' + Date.now(),
-          crop: selectedCrop,
-          disease: newScan.detected_disease,
-          confidence: newScan.confidence_score,
-          date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-          status: 'Diagnosed',
-        },
-        ...scanHistory,
-      ]);
-    }, 1800);
+    }
   };
 
   // Copilot Send Handler
-  const handleSendQuery = (customText?: string) => {
-    const textToSend = customText || inputQuery;
-    if (!textToSend.trim()) return;
+  const handleSendQuery = async (customText?: string) => {
+    const textToSend = (customText || inputQuery).trim();
+    if (!textToSend) return;
 
     const userMsg = {
       sender: 'user' as const,
@@ -202,42 +148,39 @@ export const AIPage: React.FC = () => {
     setInputQuery('');
     setCopilotLoading(true);
 
-    setTimeout(() => {
-      setCopilotLoading(false);
-      let reply = '';
-      const q = textToSend.toLowerCase();
-
-      if (q.includes('yellow') || q.includes('spot') || q.includes('blight') || q.includes('leaf')) {
-        reply = `Based on your Field A (Hybrid Tomato) and current Ludhiana weather (28.5°C, 62% humidity), yellowing or brown spots on lower leaves usually indicate Early Blight (Alternaria solani). 
-        
-Safe Recommendation:
-1. Prune off yellow lower leaves with clean shears.
-2. Apply foliar Bio-Neem spray (5 ml/L) or Copper Oxychloride (2.5 g/L) before 10 AM.
-3. Keep drip lines running to avoid wetting leaf surfaces.`;
-      } else if (q.includes('irrigate') || q.includes('water')) {
-        reply = `Your Sharbati Wheat is in the flowering/grain-fill stage (Day 108). Soil moisture is currently 72%. 
-
-Recommendation:
-- Good day for drip irrigation today.
-- Avoid heavy flood irrigation tomorrow as light rain is forecasted for Ludhiana district.`;
-      } else if (q.includes('fertilizer') || q.includes('cost') || q.includes('expense')) {
-        reply = `To reduce fertilizer expenses for your Basmati Rice and Wheat:
-1. Use neem-coated urea with split application (saves 15% nitrogen loss).
-2. Incorporate Azospirillum bio-fertilizer (@ ₹120/kg) to substitute 25% inorganic nitrogen.
-3. Apply for PM-PRANAM scheme bio-fertilizer subsidy at your local Samrala Block office.`;
-      } else {
-        reply = `I have logged your agronomic question. Considering your Alluvial Loam soil and current crop stages, we recommend maintaining drip schedules and monitoring night temperatures. Consult your local Krishi Vigyan Kendra (KVK Ludhiana) for specialized local queries.`;
+    let reply = '';
+    if (isApiConfigured) {
+      try {
+        const res = await api.post('/ai/recommend-crop', {
+          nitrogen,
+          phosphorus,
+          potassium,
+          ph_level: ph,
+          rainfall_mm: 800,
+          temperature_c: 28,
+          state: user?.state || 'India',
+        });
+        const top = res.data?.recommendations?.[0];
+        reply = top
+          ? `Live AI Backend response (${user?.district || user?.state || 'your region'}): Recommended crop focus is ${top.crop || JSON.stringify(top)}.`
+          : 'Query processed by live AI Agronomy service.';
+      } catch {
+        reply = 'AI Copilot backend is currently unreachable. Verify your API connection or try again shortly.';
       }
+    } else {
+      reply =
+        'Live AI Copilot inference requires a connected backend API (`VITE_API_URL`). Please connect your backend server to receive dynamic agronomic predictions.';
+    }
 
-      setChatMessages((prev) => [
-        ...prev,
-        {
-          sender: 'ai' as const,
-          text: reply,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
-    }, 1200);
+    setCopilotLoading(false);
+    setChatMessages((prev) => [
+      ...prev,
+      {
+        sender: 'ai' as const,
+        text: reply,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      },
+    ]);
   };
 
   // Voice Query Handler
@@ -293,7 +236,7 @@ Recommendation:
         <div className="flex items-center space-x-2">
           <span className="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#E8F5E9] text-[#1B5E20] border border-[#2E7D32]/30 flex items-center space-x-1.5">
             <ShieldCheck className="w-4 h-4 text-[#2E7D32]" />
-            <span>AI Model Engine v3.2 Active (Port 8001)</span>
+            <span>{isApiConfigured ? 'Live AI Engine Connected' : 'Connect Backend API for Live Inference'}</span>
           </span>
         </div>
       </div>
@@ -508,7 +451,7 @@ Recommendation:
             </div>
 
             <button
-              onClick={runScan}
+              onClick={() => runScan()}
               disabled={scanning}
               className="w-full py-3 rounded-xl text-xs font-bold text-white bg-[#2E7D32] hover:bg-[#1B5E20] shadow-sm flex items-center justify-center space-x-2 transition-all"
             >

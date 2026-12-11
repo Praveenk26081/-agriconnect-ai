@@ -1,58 +1,55 @@
-from fastapi import APIRouter
+import uuid
+from datetime import datetime, timezone
+from typing import List
+from fastapi import APIRouter, Depends
+from app.core.logging_config import log_audit_event
+from app.core.security import get_current_user
+from app.api.v1.endpoints.auth import USER_STORE
 from app.models.schemas import PostCreate
 
 router = APIRouter()
 
+POSTS_STORE: List[dict] = []
+
+
 @router.get("/posts", summary="Get Community Posts & Reels")
-def get_posts():
-    return [
-        {
-            "id": "p1",
-            "author_name": "Dr. Ramesh Verma",
-            "author_avatar": "https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=300&q=80",
-            "author_role": "Expert",
-            "title": "Alert: Preventing Yellow Rust Outbreaks in Early Rabi Wheat",
-            "content": "Due to recent unseasonal morning humidity across Punjab & Haryana, farmers are advised to inspect leaf undersides for yellow powdery pustules...",
-            "image_url": "https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=600&q=80",
-            "post_type": "post",
-            "likes_count": 142,
-            "comments_count": 28,
-            "created_at": "2 hours ago"
-        },
-        {
-            "id": "p2",
-            "author_name": "Rajesh Patel",
-            "author_avatar": "https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=300&q=80",
-            "author_role": "Farmer",
-            "title": "Drip Irrigation Setup Demo in Organic Vegetables",
-            "content": "Watch how we reduced water consumption by 40% using automated solar drip valves!",
-            "image_url": "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?auto=format&fit=crop&w=600&q=80",
-            "post_type": "reel",
-            "likes_count": 310,
-            "comments_count": 45,
-            "created_at": "5 hours ago"
-        }
-    ]
+def get_posts(current_user: dict = Depends(get_current_user)):
+    return POSTS_STORE
+
+
+@router.post("/posts", summary="Create Community Post")
+def create_post(
+    payload: PostCreate,
+    current_user: dict = Depends(get_current_user),
+):
+    user_record = USER_STORE.get((current_user.get("email") or "").lower(), {})
+    post = {
+        "id": str(uuid.uuid4()),
+        "author_id": current_user["id"],
+        "author_name": user_record.get("full_name") or current_user.get("email", "Member"),
+        "author_avatar": user_record.get("avatar_url"),
+        "author_role": current_user.get("role", "farmer"),
+        **payload.model_dump(),
+        "likes_count": 0,
+        "comments_count": 0,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    POSTS_STORE.insert(0, post)
+    log_audit_event("community_post_create", current_user["id"], post["id"])
+    return post
+
 
 @router.get("/experts", summary="Get Verified Experts Directory")
-def get_experts():
-    return [
-        {
-            "id": "exp1",
-            "name": "Dr. Ramesh Verma",
-            "specialty": "Plant Pathology & Fungal Control",
-            "experience": "18+ Years",
-            "rating": 4.95,
-            "avatar": "https://images.unsplash.com/photo-1537368910025-700350fe46c7?auto=format&fit=crop&w=300&q=80",
-            "available_for_consultation": True
-        },
-        {
-            "id": "exp2",
-            "name": "Dr. Sunita Deshmukh",
-            "specialty": "Organic Soil Chemistry & Bio-Fertilizers",
-            "experience": "14 Years",
-            "rating": 4.88,
-            "avatar": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80",
-            "available_for_consultation": True
-        }
-    ]
+def get_experts(current_user: dict = Depends(get_current_user)):
+    experts = []
+    for u in USER_STORE.values():
+        if u.get("role") in ("agriculture_expert", "veterinarian", "expert"):
+            experts.append({
+                "id": u["id"],
+                "name": u["full_name"],
+                "specialty": u.get("bio") or u["role"].replace("_", " ").title(),
+                "location": ", ".join([x for x in [u.get("location_city"), u.get("location_state")] if x]),
+                "avatar": u.get("avatar_url"),
+                "available_for_consultation": True,
+            })
+    return experts

@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { api, isApiConfigured } from '../../services/api';
+import { supabase, isSupabaseConfigured } from '../../services/supabase';
 import {
   Users,
   Briefcase,
@@ -41,134 +43,62 @@ export const LabourPage: React.FC = () => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'workers' | 'jobs' | 'equipment' | 'applications'>('workers');
 
-  // Workers Data (Section 27)
-  const [workers] = useState<WorkerCard[]>([
-    {
-      id: 'w1',
-      name: 'Suresh Kumar',
-      agriId: 'AC-LAB-ERD-000235',
-      avatarUrl: 'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=300&q=80',
-      skills: ['Combine Harvester Operator', 'Solar Drip Setup', 'Soil Tilling'],
-      rate: 850,
-      expYears: 8,
-      location: 'Samrala, Ludhiana, Punjab',
-      rating: 4.9,
-      completedJobs: 42,
-      isAvailable: true,
-      phone: '+91 98765 43210',
-    },
-    {
-      id: 'w2',
-      name: 'Rameshwar Lal & Team (4 Workers)',
-      agriId: 'AC-LAB-PB-000412',
-      avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
-      skills: ['Manual Sowing & Weeding', 'Paddy Harvesting', 'Orchard Pruning'],
-      rate: 750,
-      expYears: 12,
-      location: 'Khanna, Ludhiana, Punjab',
-      rating: 4.85,
-      completedJobs: 88,
-      isAvailable: true,
-      phone: '+91 98765 11223',
-    },
-    {
-      id: 'w3',
-      name: 'Manpreet Singh (Drone Pilot)',
-      agriId: 'AC-LAB-PB-000591',
-      avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
-      skills: ['DJI Agras T40 Pilot', 'Foliar Spraying', 'Precision Mapping'],
-      rate: 1200,
-      expYears: 4,
-      location: 'Doraha, Ludhiana, Punjab',
-      rating: 4.95,
-      completedJobs: 65,
-      isAvailable: true,
-      phone: '+91 98765 77889',
-    },
-  ]);
+  const [workers, setWorkers] = useState<WorkerCard[]>([]);
+  const [jobs, setJobs] = useState<LaborJob[]>([]);
+  const [equipment, setEquipment] = useState<EquipmentRental[]>([]);
+  const [applications, setApplications] = useState<any[]>([]);
 
-  // Jobs Data (Section 26)
-  const [jobs, setJobs] = useState<LaborJob[]>([
-    {
-      id: 'j1',
-      title: 'Combine Harvester Operators for Wheat Harvest',
-      employer_name: 'Rajesh Patel (Green Horizon Farm)',
-      work_type: 'Harvesting',
-      skills_required: ['Combine Harvester', 'Grain Loading'],
-      daily_wage: 850,
-      duration_days: 4,
-      location_district: 'Ludhiana',
-      location_state: 'Punjab',
-      workers_needed: 4,
-      description: 'Experienced operators required for 15-acre wheat crop harvesting. Lunch & tea provided on field.',
-      status: 'open',
-    },
-    {
-      id: 'j2',
-      title: 'Drip Lateral Setup & Micro-Irrigation Team',
-      employer_name: 'Verma Orchards & Nursery',
-      work_type: 'Irrigation',
-      skills_required: ['Drip Setup', 'Pipe Trenching'],
-      daily_wage: 900,
-      duration_days: 2,
-      location_district: 'Karnal',
-      location_state: 'Haryana',
-      workers_needed: 2,
-      description: 'Installation of inline drip lines in 8-acre citrus orchard. Tools supplied by owner.',
-      status: 'open',
-    },
-  ]);
-
-  // Equipment Data (Section 28)
-  const [equipment] = useState<EquipmentRental[]>([
-    {
-      id: 'eq1',
-      title: 'John Deere 5050D 50HP 4WD Tractor',
-      owner_name: 'Suresh Machinery Hire',
-      equipment_type: 'Tractor',
-      rate_per_day: 2500,
-      rate_per_hour: 450,
-      location_district: 'Ludhiana',
-      location_state: 'Punjab',
-      image_url: 'https://images.unsplash.com/photo-1595246140625-573b715d11dc?auto=format&fit=crop&w=600&q=80',
-      available: true,
-    },
-    {
-      id: 'eq2',
-      title: 'DJI Agras T40 Agriculture Spraying Drone',
-      owner_name: 'AgriDrone Solutions Punjab',
-      equipment_type: 'Drone Sprayer',
-      rate_per_day: 4000,
-      rate_per_hour: 600,
-      location_district: 'Ludhiana',
-      location_state: 'Punjab',
-      image_url: 'https://images.unsplash.com/photo-1508614589041-895b88991e3e?auto=format&fit=crop&w=600&q=80',
-      available: true,
-    },
-    {
-      id: 'eq3',
-      title: 'Heavy Duty 7-Feet Rotary Tiller / Rotavator',
-      owner_name: 'Kisan Cooperative Samrala',
-      equipment_type: 'Rotavator',
-      rate_per_day: 1200,
-      location_district: 'Ludhiana',
-      location_state: 'Punjab',
-      image_url: 'https://images.unsplash.com/photo-1589923188900-85dae523342b?auto=format&fit=crop&w=600&q=80',
-      available: true,
-    },
-  ]);
-
-  // Applications State
-  const [applications, setApplications] = useState<any[]>([
-    {
-      id: 'app-1',
-      jobTitle: 'Combine Harvester Operators for Wheat Harvest',
-      employer: 'Rajesh Patel',
-      wage: '₹850 / day',
-      status: 'Approved • Assigned',
-      date: '28-Feb-2026',
-    },
-  ]);
+  useEffect(() => {
+    let active = true;
+    const loadLabourData = async () => {
+      try {
+        if (isApiConfigured) {
+          const [jobsRes, eqRes] = await Promise.all([
+            api.get('/labour/jobs').catch(() => ({ data: [] })),
+            api.get('/labour/equipment').catch(() => ({ data: [] })),
+          ]);
+          if (active) {
+            if (Array.isArray(jobsRes.data)) setJobs(jobsRes.data);
+            if (Array.isArray(eqRes.data)) setEquipment(eqRes.data);
+          }
+        } else if (isSupabaseConfigured && supabase) {
+          const [jobsRes, eqRes, profRes] = await Promise.all([
+            supabase.from('labor_jobs').select('*'),
+            supabase.from('equipment_rentals').select('*'),
+            supabase.from('profiles').select('*').eq('role', 'labour'),
+          ]);
+          if (active) {
+            if (jobsRes.data) setJobs(jobsRes.data as LaborJob[]);
+            if (eqRes.data) setEquipment(eqRes.data as EquipmentRental[]);
+            if (profRes.data) {
+              setWorkers(
+                profRes.data.map((p: any) => ({
+                  id: p.id,
+                  name: p.full_name,
+                  agriId: p.agriconnect_id || '',
+                  avatarUrl: p.avatar_url || '',
+                  skills: p.skills || [],
+                  rate: Number(p.daily_wage || 0),
+                  expYears: Number(p.experience_years || 0),
+                  location: [p.location_city, p.location_state].filter(Boolean).join(', '),
+                  rating: 5.0,
+                  completedJobs: 0,
+                  isAvailable: true,
+                  phone: p.phone || '',
+                }))
+              );
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('Unable to load live labour market data:', err);
+      }
+    };
+    loadLabourData();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Modals
   const [showPostJobModal, setShowPostJobModal] = useState(false);
@@ -185,20 +115,39 @@ export const LabourPage: React.FC = () => {
   const [newJobDuration, setNewJobDuration] = useState('3');
   const [newJobDesc, setNewJobDesc] = useState('');
 
-  const handlePostJob = (e: React.FormEvent) => {
+  const handlePostJob = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newJob: LaborJob = {
-      id: 'j-' + Math.random().toString(36).substring(2, 9),
-      title: newJobTitle || 'Agricultural Field Operations',
-      employer_name: user?.full_name || 'Farmer Rajesh Patel',
-      work_type: newJobType,
-      skills_required: [newJobType, 'Field Work'],
-      daily_wage: parseFloat(newJobWage) || 850,
-      duration_days: parseInt(newJobDuration) || 3,
-      workers_needed: parseInt(newJobWorkers) || 2,
-      location_district: 'Ludhiana',
-      location_state: 'Punjab',
+    const loc = [user?.district, user?.state].filter(Boolean).join(', ') || 'Registered District';
+    const payload = {
+      title: newJobTitle,
       description: newJobDesc || 'Daily farm operations required.',
+      skills_required: [newJobType],
+      daily_wage: parseFloat(newJobWage) || 500,
+      duration_days: parseInt(newJobDuration, 10) || 1,
+      location: loc,
+      workers_needed: parseInt(newJobWorkers, 10) || 1,
+    };
+    let created: any = null;
+    if (isApiConfigured) {
+      try {
+        const res = await api.post('/labour/jobs', payload);
+        created = res.data;
+      } catch {
+        // ignore
+      }
+    }
+    const newJob: LaborJob = created || {
+      id: 'j-' + Date.now(),
+      title: payload.title,
+      employer_name: user?.full_name || user?.email || 'Employer',
+      work_type: newJobType,
+      skills_required: payload.skills_required,
+      daily_wage: payload.daily_wage,
+      duration_days: payload.duration_days,
+      workers_needed: payload.workers_needed,
+      location_district: user?.district || '',
+      location_state: user?.state || '',
+      description: payload.description,
       status: 'open',
     };
     setJobs([newJob, ...jobs]);

@@ -1,22 +1,15 @@
-import React from 'react';
-import {
-  Bell,
-  X,
-  AlertTriangle,
-  CheckCircle2,
-  DollarSign,
-  CloudRain,
-  Package,
-  Sparkles,
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Bell, X } from 'lucide-react';
+import { api, isApiConfigured } from '../../services/api';
+import { supabase, isSupabaseConfigured } from '../../services/supabase';
 
 interface NotificationItem {
   id: string;
   title: string;
   message: string;
-  type: 'alert' | 'weather' | 'order' | 'payment' | 'info';
-  time: string;
-  read: boolean;
+  type: string;
+  created_at?: string;
+  is_read?: boolean;
 }
 
 interface NotificationsDrawerProps {
@@ -25,42 +18,43 @@ interface NotificationsDrawerProps {
 }
 
 export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({ isOpen, onClose }) => {
-  if (!isOpen) return null;
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [loading, setLoading] = useState(false);
 
-  const notifications: NotificationItem[] = [
-    {
-      id: 'n1',
-      title: 'Rain Storm Warning',
-      message: 'Ludhiana Agromet advisory indicates isolated heavy showers in 72 hours. Fasten greenhouse plastic sheets.',
-      type: 'weather',
-      time: '15 mins ago',
-      read: false,
-    },
-    {
-      id: 'n2',
-      title: 'Produce Direct Order Received',
-      message: 'Anita Sharma (Delhi Organic Agro) placed an order for 20 Quintals of Hybrid Tomato at ₹3,200/Q.',
-      type: 'order',
-      time: '1 hour ago',
-      read: false,
-    },
-    {
-      id: 'n3',
-      title: 'Escrow Payout Settled',
-      message: '₹48,000 released directly to your SBI Account (••••4012) for Basmati Rice consignment.',
-      type: 'payment',
-      time: '3 hours ago',
-      read: true,
-    },
-    {
-      id: 'n4',
-      title: 'Soil Moisture Advisory',
-      message: 'Field A soil moisture probe measured 68% VWC. Drip irrigation automated cycle successfully completed.',
-      type: 'info',
-      time: '5 hours ago',
-      read: true,
-    },
-  ];
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      try {
+        if (isApiConfigured) {
+          const res = await api.get('/notifications/');
+          if (active && Array.isArray(res.data)) {
+            setNotifications(res.data);
+          }
+        } else if (isSupabaseConfigured && supabase) {
+          const { data } = await supabase
+            .from('notifications')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(20);
+          if (active && data) {
+            setNotifications(data as NotificationItem[]);
+          }
+        }
+      } catch {
+        // Keep empty list when unreachable
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs">
@@ -77,29 +71,35 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({ isOpen
           </div>
 
           <div className="space-y-2.5 overflow-y-auto max-h-[80vh] pr-1 text-xs">
-            {notifications.map((n) => (
-              <div
-                key={n.id}
-                className={`p-3 rounded-2xl border transition-all ${
-                  !n.read ? 'bg-[#E8F5E9]/50 border-[#2E7D32]/30' : 'bg-[#FFFDF7] border-stone-200'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className="font-bold text-[#263238] flex items-center space-x-1">
-                    {!n.read && <span className="w-2 h-2 rounded-full bg-[#2E7D32]"></span>}
-                    <span>{n.title}</span>
-                  </span>
-                  <span className="text-[10px] text-[#546E7A]">{n.time}</span>
+            {loading ? (
+              <p className="text-center text-[#546E7A] py-8">Loading notifications...</p>
+            ) : notifications.length === 0 ? (
+              <p className="text-center text-[#546E7A] py-8">No unread notifications right now.</p>
+            ) : (
+              notifications.map((n) => (
+                <div
+                  key={n.id}
+                  className={`p-3 rounded-2xl border transition-all ${
+                    !n.is_read ? 'bg-[#E8F5E9]/50 border-[#2E7D32]/30' : 'bg-[#FFFDF7] border-stone-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="font-bold text-[#263238] flex items-center space-x-1">
+                      {!n.is_read && <span className="w-2 h-2 rounded-full bg-[#2E7D32]"></span>}
+                      <span>{n.title}</span>
+                    </span>
+                    {n.created_at && <span className="text-[10px] text-[#546E7A]">{n.created_at.slice(0, 10)}</span>}
+                  </div>
+                  <p className="text-[11px] text-[#546E7A] leading-relaxed">{n.message}</p>
                 </div>
-                <p className="text-[11px] text-[#546E7A] leading-relaxed">{n.message}</p>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
         <button
           onClick={onClose}
-          className="w-full py-2.5 rounded-xl font-bold text-xs text-[#263238] bg-stone-100 hover:bg-stone-200"
+          className="w-full py-2.5 rounded-xl font-bold text-xs text-white bg-[#2E7D32] hover:bg-[#1B5E20] shadow-xs"
         >
           Close Drawer
         </button>

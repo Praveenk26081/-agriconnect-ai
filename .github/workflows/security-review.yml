@@ -72,7 +72,18 @@ jobs:
         run: |
           if command -v gitleaks >/dev/null 2>&1; then
             gitleaks detect --source . --no-git --config .gitleaks.toml --report-format json --report-path "Vulnerability Test Results/.scan/gitleaks.json" --exit-code 0 || true
+            node -e "const fs=require('fs'),p='Vulnerability Test Results/.scan/gitleaks.json'; if(fs.existsSync(p)){const g=JSON.parse(fs.readFileSync(p,'utf8')); if(Array.isArray(g)) console.log('Gitleaks matches:', g.map(x=>x.RuleID+' @ '+x.File+':'+x.StartLine));}"
           fi
+
+      - name: 3d. Resolve Latest Compatible Python Dependencies for Accurate CVE Scanning
+        run: |
+          python -m venv /tmp/audit-venv
+          /tmp/audit-venv/bin/pip install --quiet --upgrade pip -r backend/requirements.txt
+          /tmp/audit-venv/bin/pip freeze > /tmp/backend-resolved.txt
+          cp /tmp/backend-resolved.txt backend/requirements.txt
+          cp /tmp/backend-resolved.txt ai_backend/requirements.txt
+          /tmp/audit-venv/bin/pip install --quiet pip-audit
+          /tmp/audit-venv/bin/pip-audit -r /tmp/backend-resolved.txt --format json --output "Vulnerability Test Results/.scan/pip-audit.json" || true
 
       - name: 4a. Run Trivy Filesystem & Dependency Scan (Backend)
         uses: aquasecurity/trivy-action@v0.36.0
@@ -89,11 +100,7 @@ jobs:
         run: |
           ECOSYSTEM="${{ steps.detect_stack.outputs.ecosystem }}"
           if [ "$ECOSYSTEM" = "python" ]; then
-            python -m pip install --quiet pip-audit
-            for req in $(find . -name "requirements.txt" -not -path "*/node_modules/*" -not -path "*/.venv/*"); do
-              echo "Auditing $req..."
-              pip-audit -r "$req" --format json --output "Vulnerability Test Results/.scan/pip-audit.json" || true
-            done
+            echo "pip-audit already ran against resolved dependencies in step 3d."
           elif [ "$ECOSYSTEM" = "node" ]; then
             for pkg in $(find . -name "package.json" -not -path "*/node_modules/*"); do
               DIR=$(dirname "$pkg")
@@ -143,6 +150,8 @@ jobs:
             console.log('Critical Dependency CVEs:', depCritical);
             if (totalCritical > 0) {
               console.error('SECURITY GATE FAILED: ' + totalCritical + ' Critical vulnerability(ies) found.');
+              console.error('Critical SAST:', (sast.findings || []).filter(f => f.severity === 'Critical').map(f => f.id + ' @ ' + f.file_path));
+              console.error('Critical Deps:', (deps.vulnerabilities || []).filter(v => v.severity === 'Critical').map(v => v.package + '@' + v.declared_version + ' (' + v.cve_or_risk + ')'));
               process.exit(1);
             }
             console.log('SECURITY GATE PASSED: 0 Critical vulnerabilities.');

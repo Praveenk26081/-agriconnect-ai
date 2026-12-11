@@ -1,58 +1,63 @@
-from fastapi import APIRouter
+import uuid
+from typing import List
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from app.core.logging_config import log_audit_event
+from app.core.security import get_current_user
 from app.models.schemas import JobCreate
 
 router = APIRouter()
 
+JOBS_STORE: List[dict] = []
+EQUIPMENT_STORE: List[dict] = []
+
+
+class EquipmentCreate(BaseModel):
+    title: str = Field(..., min_length=3, max_length=160)
+    equipment_type: str = Field(..., min_length=2, max_length=80)
+    rate_per_day: float = Field(..., gt=0, le=1000000)
+    location: str = Field(..., min_length=2, max_length=150)
+
+
 @router.get("/jobs", summary="Get Farm Labour Openings")
-def get_jobs():
-    return [
-        {
-            "id": "j1",
-            "employer_name": "Rajesh Patel",
-            "title": "Combine Harvester Operators & Paddy Field Workers",
-            "description": "Looking for 4 experienced operators for 3-day paddy harvesting season.",
-            "skills_required": ["Combine Harvester", "Paddy Sowing", "Field Leveling"],
-            "daily_wage": 850.00,
-            "duration_days": 3,
-            "location": "Ludhiana, Punjab",
-            "workers_needed": 4,
-            "status": "open"
-        },
-        {
-            "id": "j2",
-            "employer_name": "Verma Farms",
-            "title": "Drip Irrigation Installation Technicians",
-            "description": "Skilled farm hands needed for setting up drip irrigation laterals in 10-acre orchard.",
-            "skills_required": ["Drip Irrigation", "Plumbing", "Pipe Fitting"],
-            "daily_wage": 900.00,
-            "duration_days": 2,
-            "location": "Karnal, Haryana",
-            "workers_needed": 2,
-            "status": "open"
-        }
-    ]
+def get_jobs(current_user: dict = Depends(get_current_user)):
+    return JOBS_STORE
+
+
+@router.post("/jobs", summary="Post Farm Labour Job Opening")
+def create_job(
+    payload: JobCreate,
+    current_user: dict = Depends(get_current_user),
+):
+    job = {
+        "id": str(uuid.uuid4()),
+        "employer_id": current_user["id"],
+        "employer_name": current_user.get("email", "Employer"),
+        **payload.model_dump(),
+        "status": "open",
+    }
+    JOBS_STORE.append(job)
+    log_audit_event("labour_job_create", current_user["id"], job["id"])
+    return job
+
 
 @router.get("/equipment", summary="List Rental Farm Machinery")
-def get_equipment():
-    return [
-        {
-            "id": "eq1",
-            "owner_name": "Suresh Kumar",
-            "title": "John Deere 5050D 50HP Tractor",
-            "equipment_type": "Tractor",
-            "rate_per_day": 2500.00,
-            "location": "Karnal, Haryana",
-            "image_url": "https://images.unsplash.com/photo-1595246140625-573b715d11dc?auto=format&fit=crop&w=600&q=80",
-            "available": True
-        },
-        {
-            "id": "eq2",
-            "owner_name": "AgriDrone Solutions",
-            "title": "DJI Agras T40 Spraying Drone",
-            "equipment_type": "Drone",
-            "rate_per_day": 4000.00,
-            "location": "Ludhiana, Punjab",
-            "image_url": "https://images.unsplash.com/photo-1508614589041-895b88991e3e?auto=format&fit=crop&w=600&q=80",
-            "available": True
-        }
-    ]
+def get_equipment(current_user: dict = Depends(get_current_user)):
+    return EQUIPMENT_STORE
+
+
+@router.post("/equipment", summary="List Farm Equipment For Rent")
+def create_equipment(
+    payload: EquipmentCreate,
+    current_user: dict = Depends(get_current_user),
+):
+    eq = {
+        "id": str(uuid.uuid4()),
+        "owner_id": current_user["id"],
+        "owner_name": current_user.get("email", "Owner"),
+        **payload.model_dump(),
+        "available": True,
+    }
+    EQUIPMENT_STORE.append(eq)
+    log_audit_event("labour_equipment_create", current_user["id"], eq["id"])
+    return eq

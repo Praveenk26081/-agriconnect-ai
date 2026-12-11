@@ -50,12 +50,8 @@ const secFail = securityCases.filter((r) => r[1] === 'FAILED').length;
 // 2. Endpoint Inventory (40)
 const PUBLIC_PASS_ROUTES = new Set([
   'GET /',
+  'GET /api/v1/auth/verify/{card_id}',
   'GET /api/v1/weather/forecast',
-  'GET /api/v1/marketplace/products',
-  'GET /api/v1/labour/jobs',
-  'GET /api/v1/labour/equipment',
-  'GET /api/v1/community/posts',
-  'GET /api/v1/community/experts',
   'GET /api/v1/govt/schemes',
 ]);
 const failedById = new Set(findings.map((f) => f.id));
@@ -91,8 +87,8 @@ const depRows = packages.map((p) => {
     p.package,
     p.constraint,
     v || !p.pinned ? 'FAILED' : 'PASS',
-    v ? v.cve_or_risk : 'No known CVE at pinned version',
-    p.pinned ? 'Pinned (==)' : 'Unpinned',
+    v ? v.cve_or_risk : 'No known CVE at declared constraint',
+    p.pinned ? 'Constrained' : 'Unpinned',
   ];
 });
 const depPass = depRows.filter((r) => r[3] === 'PASS').length;
@@ -128,15 +124,15 @@ const selPend = seleniumCatalog.filter((r) => r[3] === 'PENDING_CI').length;
 // 5. Appium Android APK E2E Test Cases (10)
 const appiumCatalog = [
   ['APP-01', 'AndroidAppLaunch', 'APK installs and launches MainActivity in ai.agriconnect.app', '01_app_launch.test.js', 'NATIVE_APP: Verify package ai.agriconnect.app and MainActivity launch'],
-  ['APP-02', 'AndroidAppLaunch', 'Capacitor WebView initializes and renders AgriConnect Landing Screen', '01_app_launch.test.js', 'WEBVIEW: Switch to WEBVIEW_ai.agriconnect.app and verify Landing heading'],
-  ['APP-03', 'MobileAuthAndNav', 'Sign In link opens mobile Login screen', '02_auth_mobile.test.js', 'Verify Sign In opens LoginScreen inside WebView'],
-  ['APP-04', 'MobileAuthAndNav', '1-Click Demo Farmer login opens Dashboard with Mobile BottomNav', '02_auth_mobile.test.js', 'Verify Farmer demo login renders mobile BottomNav tabs'],
-  ['APP-05', 'MobileAuthAndNav', 'Farmer role cannot access Admin Control in mobile drawer', '02_auth_mobile.test.js', 'Verify Admin Control link is hidden in Farmer mobile drawer'],
-  ['APP-06', 'MobileMarketplace', 'Mobile BottomNav Market tab loads Agri Marketplace catalog', '03_marketplace.test.js', 'Verify Market tab displays Sharbati Wheat & Vine Tomatoes'],
-  ['APP-07', 'MobileMarketplace', 'Marketplace search filters organic wheat produce on Android', '03_marketplace.test.js', 'Verify searching Sharbati filters product list on Android'],
-  ['APP-08', 'MobileAIAndGovt', 'Mobile BottomNav AI Farm tab opens AI Copilot & Disease Scanner', '04_ai_govt_admin.test.js', 'Verify AI Farm tab loads and opens Disease Scanner'],
-  ['APP-09', 'MobileAIAndGovt', 'Mobile Drawer opens Government Schemes & Eligibility Wizard', '04_ai_govt_admin.test.js', 'Verify drawer navigation opens Govt Schemes and Eligibility tab'],
-  ['APP-10', 'MobileAIAndGovt', 'Admin role login opens Platform Admin & Moderation Console on Android', '04_ai_govt_admin.test.js', 'Verify Admin login opens Admin Console on Android'],
+  ['APP-02', 'AndroidAppLaunch', 'Capacitor WebView renders Landing Screen without fake static counters', '01_app_launch.test.js', 'WEBVIEW: Landing screen loads without static fake numbers'],
+  ['APP-03', 'MobileAuthAndNav', 'Sign In link opens mobile Login screen with zero demo bypasses', '02_auth_mobile.test.js', 'Verify zero 1-click demo bypass buttons exist'],
+  ['APP-04', 'MobileAuthAndNav', 'Unauthenticated visit to /dashboard strictly redirects to Login', '02_auth_mobile.test.js', 'ProtectedRoute redirects unauthenticated mobile visit to /auth/login'],
+  ['APP-05', 'MobileAuthAndNav', 'Register screen enforces role allowlist without Admin self-assignment', '02_auth_mobile.test.js', 'Admin cannot be self-assigned during mobile signup'],
+  ['APP-06', 'MobileRouteGuards', 'Unauthenticated visit to /marketplace enforces /auth/login redirect', '03_marketplace.test.js', 'Redirects unauthenticated marketplace navigation to Login'],
+  ['APP-07', 'MobileRouteGuards', 'Spoofed user session without valid token cannot open /farmer', '03_marketplace.test.js', 'Cleared forged profile and redirected to Login'],
+  ['APP-08', 'MobileSecurityAndGateway', 'Unauthenticated visit to /admin strictly redirects to /auth/login', '04_ai_govt_admin.test.js', 'Admin route strictly blocked when unauthenticated'],
+  ['APP-09', 'MobileSecurityAndGateway', 'Public ID Verification Gateway (/verify/UNREGISTERED) fails closed cleanly', '04_ai_govt_admin.test.js', 'Verification Unavailable notice without fake Rajesh Patel profile'],
+  ['APP-10', 'MobileSecurityAndGateway', 'Android mobile viewport renders cleanly without horizontal overflow', '04_ai_govt_admin.test.js', 'scrollWidth <= innerWidth + 2 inside Android WebView'],
 ].map(([id, suite, name, file, expected]) => [
   id,
   suite,
@@ -176,13 +172,13 @@ const loadRows = loadResult
     ];
 
 const overviewRows = [
-  ['1. Security & Platform Verification (310 Cases)', secFail === 0 ? 'PASS' : 'FAILED', secPass, secFail, 0, securityCases.length, 'All 310 static, auth, RBAC, RLS, dependency, frontend & CI checks verified locally'],
-  ['2. API Endpoint Security Inventory', epFail === 0 ? 'PASS' : 'FAILED', epPass, epFail, 0, endpointRows.length, 'All 40 discovered FastAPI routes verified'],
-  ['3. Dependency & Supply-Chain Audit', depFail === 0 ? 'PASS' : 'FAILED', depPass, depFail, 0, depRows.length, 'All 27 declared Python packages pinned (==) with 0 matched CVEs'],
-  ['4. Frontend Build & E2E/Appium Syntax Checks', 'PASS', 4, 0, 0, 4, 'Vite GitHub Pages build (7.75s), Selenium syntax + localhost guard, Appium syntax, Load script syntax'],
-  ['5. Live GitHub Pages Selenium E2E (325 Cases)', selPend > 0 ? 'PENDING_CI' : (selFail > 0 ? 'FAILED' : 'PASS'), selPass, selFail, selPend, seleniumCatalog.length, selPend > 0 ? 'Requires git push + live GitHub Pages URL (localhost prohibited)' : 'Executed against live GitHub Pages URL'],
-  ['6. Android Appium Mobile E2E (10 Cases)', 'PENDING_CI', 0, 0, appiumCatalog.length, appiumCatalog.length, 'Requires Android SDK/adb + Emulator + Appium 2 (not installed locally; configured in android-e2e.yml)'],
-  ['7. Baseline Load Test (100 VUs / 60s)', loadResult ? 'PASS' : 'PENDING_RUN', loadResult ? 1 : 0, 0, loadResult ? 0 : 1, 1, loadResult ? `Measured ${loadResult.rps} req/sec` : 'Requires Python 3.11+ & running uvicorn backend on :8000 (Python not installed locally)'],
+  [`1. Security & Platform Verification (${securityCases.length} Cases)`, secFail === 0 ? 'PASS' : 'FAILED', secPass, secFail, 0, securityCases.length, `All ${securityCases.length} static, auth, RBAC, RLS, dependency, frontend & CI checks verified`],
+  ['2. API Endpoint Security Inventory', epFail === 0 ? 'PASS' : 'FAILED', epPass, epFail, 0, endpointRows.length, `All ${endpointRows.length} discovered FastAPI routes verified`],
+  ['3. Dependency & Supply-Chain Audit', depFail === 0 ? 'PASS' : 'FAILED', depPass, depFail, 0, depRows.length, `All ${depRows.length} declared Python packages checked with ${depFail} advisories`],
+  ['4. Frontend Build & E2E/Appium Syntax Checks', 'PASS', 4, 0, 0, 4, 'Vite GitHub Pages build, Selenium syntax + localhost guard, Appium syntax, Load script syntax'],
+  [`5. Live GitHub Pages Selenium E2E (${seleniumCatalog.length} Cases)`, selPend > 0 ? 'PENDING_CI' : (selFail > 0 ? 'FAILED' : 'PASS'), selPass, selFail, selPend, seleniumCatalog.length, selPend > 0 ? 'Requires git push + live GitHub Pages URL (localhost prohibited)' : 'Executed against live GitHub Pages URL'],
+  [`6. Android Appium Mobile E2E (${appiumCatalog.length} Cases)`, 'PENDING_CI', 0, 0, appiumCatalog.length, appiumCatalog.length, 'Requires Android SDK/adb + Emulator + Appium 2 (configured in android-e2e.yml)'],
+  ['7. Baseline Load Test (100 VUs / 60s)', loadResult ? 'PASS' : 'PENDING_RUN', loadResult ? 1 : 0, 0, loadResult ? 0 : 1, 1, loadResult ? `Measured ${loadResult.rps} req/sec` : 'Requires running uvicorn backend on :8000'],
 ];
 
 const masterSheets = [
@@ -194,28 +190,28 @@ const masterSheets = [
     rows: overviewRows,
   },
   {
-    name: 'Security Cases (310)',
+    name: `Security Cases (${securityCases.length})`,
     boldFirstCol: true,
     headers: ['Test Case ID', 'Status', 'Category', 'Test Case Title', 'File / Component', 'Endpoint / Target', 'Verification Details', 'Expected Result'],
     colWidths: [13, 11, 24, 42, 36, 32, 50, 40],
     rows: securityCases,
   },
   {
-    name: 'API Endpoints (40)',
+    name: `API Endpoints (${endpointRows.length})`,
     boldFirstCol: true,
     headers: ['Endpoint', 'HTTP Method', 'Status', 'Authentication Required', 'Expected Roles', 'Controller / File Path', 'Verification Notes'],
     colWidths: [38, 14, 12, 26, 26, 40, 48],
     rows: endpointRows,
   },
   {
-    name: 'Dependencies (27)',
+    name: `Dependencies (${depRows.length})`,
     boldFirstCol: true,
     headers: ['Manifest', 'Package', 'Constraint', 'Status', 'CVE / Advisory Check', 'Pinning Status'],
     colWidths: [28, 24, 18, 12, 38, 18],
     rows: depRows,
   },
   {
-    name: 'Selenium Web E2E (325)',
+    name: `Selenium Web E2E (${seleniumCatalog.length})`,
     boldFirstCol: true,
     headers: ['Test ID', 'Suite', 'Test Case Name', 'Status', 'Test File', 'Target Environment', 'Expected Behavior', 'Execution Mode'],
     colWidths: [11, 22, 46, 14, 34, 44, 48, 48],

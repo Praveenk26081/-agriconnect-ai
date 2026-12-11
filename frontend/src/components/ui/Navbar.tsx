@@ -21,8 +21,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
-  const { user, role, setRole, logout } = useAuth();
-  const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
+  const { user, role, logout } = useAuth();
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
   const [currentLang, setCurrentLang] = useState('English');
@@ -32,8 +31,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
     { key: 'farmer', label: 'Farmer', icon: '🌾' },
     { key: 'labour', label: 'Labourer', icon: '👷' },
     { key: 'buyer', label: 'Buyer / Trader', icon: '🛒' },
+    { key: 'trader', label: 'Mandi Trader', icon: '⚖️' },
     { key: 'seller', label: 'Agri-Input Seller', icon: '🏪' },
     { key: 'agriculture_expert', label: 'Agri Expert', icon: '🔬' },
+    { key: 'veterinarian', label: 'Veterinarian', icon: '🩺' },
+    { key: 'equipment_owner', label: 'Machinery', icon: '🚜' },
+    { key: 'transport_provider', label: 'Logistics', icon: '🚛' },
     { key: 'animal_seller', label: 'Livestock Owner', icon: '🐄' },
     { key: 'admin', label: 'Admin', icon: '🛡️' },
   ];
@@ -129,42 +132,13 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
           )}
         </div>
 
-        {/* Role Switcher Pill */}
-        <div className="relative">
-          <button
-            onClick={() => setRoleDropdownOpen(!roleDropdownOpen)}
-            className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#2E7D32]/30 bg-[#E8F5E9] text-xs font-bold text-[#1B5E20] hover:bg-[#E8F5E9]/80 transition-all shadow-xs"
-          >
-            <span>{activeRoleObj.icon}</span>
-            <span className="hidden sm:inline">Role: {activeRoleObj.label}</span>
-            <ChevronDown className="w-3 h-3 text-[#2E7D32]" />
-          </button>
-
-          {roleDropdownOpen && (
-            <div className="absolute right-0 mt-2 w-52 rounded-2xl bg-white border border-emerald-900/15 py-2 shadow-xl z-50 animate-in fade-in zoom-in-95">
-              <div className="px-3 py-1 text-[10px] font-bold text-[#2E7D32] uppercase tracking-wider">
-                Switch Role Context
-              </div>
-              {roles.map((r) => (
-                <button
-                  key={r.key}
-                  onClick={() => {
-                    setRole(r.key);
-                    setRoleDropdownOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 text-xs font-medium flex items-center justify-between hover:bg-[#E8F5E9] transition-colors ${
-                    role === r.key ? 'text-[#2E7D32] font-bold bg-[#E8F5E9]' : 'text-[#263238]'
-                  }`}
-                >
-                  <div className="flex items-center space-x-2">
-                    <span>{r.icon}</span>
-                    <span>{r.label}</span>
-                  </div>
-                  {role === r.key && <span className="w-1.5 h-1.5 rounded-full bg-[#2E7D32]"></span>}
-                </button>
-              ))}
-            </div>
-          )}
+        {/* Authenticated Role Badge (Read-only, enforced by backend JWT) */}
+        <div
+          className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-[#2E7D32]/30 bg-[#E8F5E9] text-xs font-bold text-[#1B5E20] shadow-xs"
+          title={`Authenticated role: ${activeRoleObj.label}`}
+        >
+          <span>{activeRoleObj.icon}</span>
+          <span className="hidden sm:inline">{activeRoleObj.label}</span>
         </div>
 
         {/* Profile Avatar & Menu */}
@@ -173,22 +147,30 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleSidebar }) => {
             onClick={() => setUserDropdownOpen(!userDropdownOpen)}
             className="flex items-center space-x-1.5 p-1 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 transition-all shadow-xs"
           >
-            <img
-              src={user?.avatar_url || 'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=300&q=80'}
-              alt={user?.full_name}
-              className="w-7 h-7 rounded-lg object-cover ring-1 ring-[#2E7D32]/50"
-            />
+            {user?.avatar_url ? (
+              <img
+                src={user.avatar_url}
+                alt={user?.full_name || 'Member'}
+                className="w-7 h-7 rounded-lg object-cover ring-1 ring-[#2E7D32]/50"
+              />
+            ) : (
+              <div className="w-7 h-7 rounded-lg bg-[#2E7D32] text-white flex items-center justify-center text-xs font-black">
+                {(user?.full_name || user?.email || 'U').charAt(0).toUpperCase()}
+              </div>
+            )}
             <ChevronDown className="w-3 h-3 text-stone-500" />
           </button>
 
           {userDropdownOpen && (
             <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-white border border-emerald-900/15 p-2 shadow-xl z-50 animate-in fade-in zoom-in-95 text-xs">
               <div className="px-3 py-2 border-b border-stone-100">
-                <p className="font-bold text-[#263238] truncate">{user?.full_name}</p>
-                <p className="text-[10px] text-[#546E7A] truncate">{user?.email}</p>
-                <span className="inline-block mt-1 font-mono text-[9px] text-[#2E7D32] font-bold">
-                  {user?.agriconnect_id || 'AC-FAR-ERD-000001'}
-                </span>
+                <p className="font-bold text-[#263238] truncate">{user?.full_name || 'Member'}</p>
+                <p className="text-[10px] text-[#546E7A] truncate">{user?.email || ''}</p>
+                {user?.agriconnect_id && (
+                  <span className="inline-block mt-1 font-mono text-[9px] text-[#2E7D32] font-bold">
+                    {user.agriconnect_id}
+                  </span>
+                )}
               </div>
 
               <div className="py-1 space-y-0.5">

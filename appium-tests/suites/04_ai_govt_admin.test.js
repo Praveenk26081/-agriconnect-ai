@@ -1,37 +1,32 @@
 import assert from 'node:assert/strict';
-import { DashboardScreen } from '../screens/DashboardScreen.js';
 import { LoginScreen } from '../screens/LoginScreen.js';
-import { ModulesScreen } from '../screens/ModulesScreen.js';
 
 export async function runModulesMobileSuite(runner, driver) {
-  const suite = 'MobileAIAndGovt';
-  const dashboard = new DashboardScreen(driver);
+  const suite = 'MobileSecurityAndGateway';
   const login = new LoginScreen(driver);
-  const modules = new ModulesScreen(driver);
 
-  await runner.runTest(suite, 'Mobile BottomNav AI Farm tab opens AI Copilot & Disease Scanner', async () => {
-    await dashboard.openBottomTab('AI Farm');
-    await modules.verifyAiModule();
-  });
-
-  await runner.runTest(suite, 'Mobile Drawer opens Government Schemes & Eligibility Wizard', async () => {
-    await dashboard.openDrawerModule('Government Schemes');
-    await modules.verifyGovtModule();
-  });
-
-  await runner.runTest(suite, 'Admin role login opens Platform Admin & Moderation Console on Android', async () => {
-    await driver.execute(() => {
-      localStorage.removeItem('agri_active_user');
-      window.location.hash = '';
-    });
-    await dashboard.openBottomTab('Profile').catch(() => {});
-    const url = await driver.getUrl();
-    const base = url.split('#')[0].replace(/\/(dashboard|govt|ai|profile|marketplace).*$/, '');
-    await driver.url(`${base}/auth/login`);
+  await runner.runTest(suite, 'Unauthenticated visit to /admin strictly redirects to /auth/login', async () => {
+    const base = (await driver.getUrl()).replace(/\/(auth\/login|farmer|marketplace).*$/, '');
+    await driver.url(`${base}/admin`);
     await login.waitLoaded();
-    await login.loginAsDemoRole('Admin');
-    await dashboard.waitLoaded();
-    await dashboard.openDrawerModule('Admin Control');
-    await modules.verifyAdminConsole();
+    assert.match(await driver.getUrl(), /\/auth\/login/);
+    assert.equal(await login.exists(login.roleSwitchBypassBtn, 1500), false);
+  });
+
+  await runner.runTest(suite, 'Public ID Verification Gateway (/verify/UNREGISTERED) fails closed cleanly', async () => {
+    const base = (await driver.getUrl()).replace(/\/(auth\/login|admin).*$/, '');
+    await driver.url(`${base}/verify/UNREGISTERED-TEST-001`);
+    await login.waitVisible("//*[contains(., 'Public ID Verification Gateway')]");
+    const txt = await login.getText('body');
+    assert.equal(txt.includes('Rajesh Patel'), false);
+  });
+
+  await runner.runTest(suite, 'Android mobile viewport renders cleanly without horizontal overflow', async () => {
+    const base = (await driver.getUrl()).replace(/\/verify\/.*$/, '');
+    await driver.url(base);
+    const overflow = await driver.execute(
+      'return document.documentElement.scrollWidth <= window.innerWidth + 2;'
+    );
+    assert.equal(overflow, true);
   });
 }

@@ -49,8 +49,8 @@ jobs:
         working-directory: frontend
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://your-project.supabase.co' }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'public-demo-anon-key' }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || '' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || '' }}
           VITE_API_URL: ${{ vars.VITE_API_URL || '' }}
         run: |
           npm run build
@@ -60,6 +60,9 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/dist
+
+      - name: Wait for Pages Artifact Indexing
+        run: sleep 12
 
       - name: Deploy Web App to GitHub Pages
         id: deployment

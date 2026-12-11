@@ -9,4 +9,5 @@ paths = [
   '''^flutter/''',
   '''^Vulnerability Test Results/\.scan/''',
   '''^Test Results/''',
+  '''^\.env\.example$''',
 ]

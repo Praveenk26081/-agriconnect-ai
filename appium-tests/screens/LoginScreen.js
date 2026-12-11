@@ -7,16 +7,23 @@ export class LoginScreen extends BaseScreen {
   get emailInput() {
     return "input[type='email']";
   }
-
-  demoRoleBtn(label) {
-    return `//button[@title='Login directly as ${label}']`;
+  get passwordInput() {
+    return "input[type='password']";
+  }
+  get submitBtn() {
+    return "form button[type='submit']";
+  }
+  get demoBypassBtn() {
+    return "//button[contains(@title, 'Login directly as')]";
+  }
+  get roleSwitchBypassBtn() {
+    return "//button[contains(., 'Switch to')]";
+  }
+  get registerLink() {
+    return "//a[contains(@href, 'register')]";
   }
 
   async waitLoaded() {
     await this.waitVisible(this.brandHeading);
-  }
-
-  async loginAsDemoRole(label) {
-    await this.click(this.demoRoleBtn(label));
   }
 }
