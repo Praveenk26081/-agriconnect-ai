@@ -4,9 +4,9 @@ import psycopg2
 
 
 def run_migration(db_password: str) -> bool:
-    host = os.getenv("SUPABASE_DB_HOST", "aws-0-ap-northeast-1.pooler.supabase.com")
-    port = int(os.getenv("SUPABASE_DB_PORT", "6543"))
-    user = os.getenv("SUPABASE_DB_USER", "postgres.vpqrdyhxoxveaorcwtkv")
+    host = os.getenv("SUPABASE_DB_HOST", "db.your-project.supabase.co")
+    port = int(os.getenv("SUPABASE_DB_PORT", "5432"))
+    user = os.getenv("SUPABASE_DB_USER", "postgres")
     database = os.getenv("SUPABASE_DB_NAME", "postgres")
 
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

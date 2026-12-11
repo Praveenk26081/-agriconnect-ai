@@ -1,0 +1,12 @@
+title = "AgriConnect AI Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore upstream Flutter SDK checkout and generated scan artifacts"
+paths = [
+  '''^flutter/''',
+  '''^Vulnerability Test Results/\.scan/''',
+  '''^Test Results/''',
+]

@@ -17,7 +17,6 @@ def combine_migrations():
     with open(output_file, 'w', encoding='utf-8') as out:
         out.write("-- ========================================================\n")
         out.write("-- AGRICONNECT AI - COMPLETE COMBINED SUPABASE SETUP SCRIPT\n")
-        out.write("-- Project: vpqrdyhxoxveaorcwtkv\n")
         out.write("-- Contains: Schema, Digital Twin & IoT, RLS, Storage Buckets\n")
         out.write("-- ========================================================\n\n")
         

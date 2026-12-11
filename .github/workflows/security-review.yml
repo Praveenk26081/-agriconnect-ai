@@ -55,6 +55,7 @@ jobs:
             --config p/security-audit \
             --config p/owasp-top-ten \
             --exclude "node_modules" \
+            --exclude "flutter" \
             --exclude "frontend/android" \
             --exclude "Vulnerability Test Results" \
             --json \
@@ -70,15 +71,16 @@ jobs:
       - name: 3c. Run Gitleaks CLI JSON Export
         run: |
           if command -v gitleaks >/dev/null 2>&1; then
-            gitleaks detect --source . --no-git --report-format json --report-path "Vulnerability Test Results/.scan/gitleaks.json" --exit-code 0 || true
+            gitleaks detect --source . --no-git --config .gitleaks.toml --report-format json --report-path "Vulnerability Test Results/.scan/gitleaks.json" --exit-code 0 || true
           fi
 
-      - name: 4a. Run Trivy Filesystem & Dependency Scan
+      - name: 4a. Run Trivy Filesystem & Dependency Scan (Backend)
         uses: aquasecurity/trivy-action@v0.36.0
         continue-on-error: true
         with:
           scan-type: 'fs'
           scan-ref: '.'
+          skip-dirs: 'flutter,frontend,node_modules,e2e-tests,appium-tests'
           format: 'json'
           output: 'Vulnerability Test Results/.scan/trivy.json'
           ignore-unfixed: false
@@ -125,6 +127,7 @@ jobs:
             Vulnerability Test Results/dependency-report.md
             Vulnerability Test Results/endpoint-inventory.xlsx
             Vulnerability Test Results/findings.xlsx
+            Vulnerability Test Results/security-test-cases-310.xlsx
           retention-days: 30
 
       - name: 8. Enforce Security Gate (Fail Only on Critical Vulnerabilities)
