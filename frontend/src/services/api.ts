@@ -1,11 +1,15 @@
 import axios from 'axios';
 
 const envApiUrl = (import.meta.env.VITE_API_URL || '').trim();
-const isLocalOrigin =
+const isCapacitorNative =
+  typeof window !== 'undefined' && Boolean((window as any).Capacitor?.isNativePlatform?.());
+const isLocalDevServer =
   typeof window !== 'undefined' &&
-  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  !isCapacitorNative &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+  ['3000', '4173', '5173'].includes(window.location.port);
 
-export const API_BASE_URL = envApiUrl || (isLocalOrigin ? 'http://localhost:8000/api/v1' : '');
+export const API_BASE_URL = envApiUrl || (isLocalDevServer ? 'http://localhost:8000/api/v1' : '');
 export const isApiConfigured = Boolean(API_BASE_URL);
 
 export const api = axios.create({
