@@ -52,10 +52,12 @@ function populateReportBundle(targetDir, indexHref) {
   fs.mkdirSync(path.join(targetDir, 'logs'), { recursive: true });
   fs.mkdirSync(path.join(targetDir, 'excel'), { recursive: true });
 
-  const srcHtml = path.join(resultsDir, 'HTML', 'execution-report.html');
-  if (fs.existsSync(srcHtml)) {
-    const rawHtml = fs.readFileSync(srcHtml, 'utf8');
-    fs.writeFileSync(path.join(targetDir, 'execution-report.html'), rewriteHtmlForHostedFolder(rawHtml, indexHref));
+  for (const fname of ['execution-report.html', 'selenium-execution-report.html', 'appium-execution-report.html']) {
+    const srcHtml = path.join(resultsDir, 'HTML', fname);
+    if (fs.existsSync(srcHtml)) {
+      const rawHtml = fs.readFileSync(srcHtml, 'utf8');
+      fs.writeFileSync(path.join(targetDir, fname), rewriteHtmlForHostedFolder(rawHtml, indexHref));
+    }
   }
 
   const srcSummary = path.join(resultsDir, 'Summary', 'summary.md');
@@ -130,11 +132,13 @@ const indexHtml = `<!DOCTYPE html>
   <div class="wrap">
     <div class="hero">
       <h1>AgriConnect AI — Testing & Excel Reports</h1>
-      <p>Live Web App, Selenium E2E (325 cases), Security Audit (310 cases), and Baseline Load Testing reports.</p>
+      <p>Unified Live Web App, Selenium E2E (325 cases), Android Appium E2E (310 cases), Security Audit (300+ cases), and 100-VU Baseline Load Testing reports.</p>
     </div>
     <div class="card">
       <h2>Latest Execution (Build ${buildFolder})</h2>
-      <a class="btn" href="./latest/execution-report.html">Open Latest HTML Report</a>
+      <a class="btn" href="./latest/execution-report.html">Open Latest Execution HTML</a>
+      <a class="btn" href="./latest/selenium-execution-report.html">Selenium Report (325)</a>
+      <a class="btn" href="./latest/appium-execution-report.html">Appium Report (310)</a>
       <a class="btn" href="../">Open Live Web App</a>
     </div>
     <div class="card">

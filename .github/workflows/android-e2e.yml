@@ -80,9 +80,12 @@ jobs:
           name: android-appium-e2e-reports
           path: |
             Test Results/Excel/Automation_Test_Report.xlsx
+            Test Results/Excel/Appium_Automation_Test_Report.xlsx
             Test Results/HTML/execution-report.html
+            Test Results/HTML/appium-execution-report.html
             Test Results/Screenshots/
             Test Results/Logs/
             Test Results/Summary/summary.md
+            Test Results/Summary/appium-results.json
           retention-days: 30
           if-no-files-found: warn

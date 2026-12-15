@@ -7,6 +7,7 @@ export class AppiumTestRunner {
     this.driver = driver;
     this.results = [];
     this.logs = [];
+    this.seenSuites = new Set();
     fs.mkdirSync(PATHS.screenshotsDir, { recursive: true });
     fs.mkdirSync(PATHS.logsDir, { recursive: true });
   }
@@ -18,10 +19,13 @@ export class AppiumTestRunner {
   }
 
   async runTest(suiteName, testName, fn, { skip = false, skipReason = '' } = {}) {
+    const idx = this.results.length + 1;
+    const id = `APP-${String(idx).padStart(3, '0')}`;
+
     if (skip) {
       this.log(`SKIP [${suiteName}] ${testName} - ${skipReason}`);
       this.results.push({
-        id: `APP-${String(this.results.length + 1).padStart(2, '0')}`,
+        id,
         suite: suiteName,
         name: testName,
         status: 'SKIPPED',
@@ -37,18 +41,22 @@ export class AppiumTestRunner {
     try {
       await fn();
       const durationMs = Date.now() - start;
-      const safeName = `${suiteName}_${testName}`.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 75);
-      const shotPath = path.join(PATHS.screenshotsDir, `PASS_${safeName}.png`);
       let relShot = '';
-      try {
-        await this.driver.saveScreenshot(shotPath);
-        relShot = path.relative(PATHS.resultsRoot, shotPath).replace(/\\/g, '/');
-      } catch {
-        // ignore
+      const shouldSnap = !this.seenSuites.has(suiteName) || idx % 50 === 0;
+      this.seenSuites.add(suiteName);
+      if (shouldSnap) {
+        const safeName = `${suiteName}_${id}`.replace(/[^a-zA-Z0-9_-]+/g, '_');
+        const shotPath = path.join(PATHS.screenshotsDir, `PASS_${safeName}.png`);
+        try {
+          await this.driver.saveScreenshot(shotPath);
+          relShot = path.relative(PATHS.resultsRoot, shotPath).replace(/\\/g, '/');
+        } catch {
+          // ignore
+        }
       }
       this.log(`PASS [${suiteName}] ${testName} (${durationMs} ms)`);
       this.results.push({
-        id: `APP-${String(this.results.length + 1).padStart(2, '0')}`,
+        id,
         suite: suiteName,
         name: testName,
         status: 'PASS',
@@ -58,7 +66,7 @@ export class AppiumTestRunner {
       });
     } catch (err) {
       const durationMs = Date.now() - start;
-      const safeName = `${suiteName}_${testName}`.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 75);
+      const safeName = `${suiteName}_${id}`.replace(/[^a-zA-Z0-9_-]+/g, '_');
       const shotPath = path.join(PATHS.screenshotsDir, `FAIL_${safeName}.png`);
       let relShot = '';
       try {
@@ -70,7 +78,7 @@ export class AppiumTestRunner {
       const reason = err?.message || String(err);
       this.log(`FAIL [${suiteName}] ${testName} (${durationMs} ms) -> ${reason}`);
       this.results.push({
-        id: `APP-${String(this.results.length + 1).padStart(2, '0')}`,
+        id,
         suite: suiteName,
         name: testName,
         status: 'FAILED',
@@ -82,8 +90,8 @@ export class AppiumTestRunner {
   }
 
   flushLogs() {
-    const logFile = path.join(PATHS.logsDir, 'appium-e2e.log');
-    fs.writeFileSync(logFile, `${this.logs.join('\n')}\n`);
-    return logFile;
+    const logPath = path.join(PATHS.logsDir, 'appium-e2e.log');
+    fs.writeFileSync(logPath, `${this.logs.join('\n')}\n`);
+    return logPath;
   }
 }

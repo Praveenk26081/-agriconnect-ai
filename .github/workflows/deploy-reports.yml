@@ -25,11 +25,11 @@ concurrency:
 
 jobs:
   deploy-reports:
-    name: Assemble and Deploy Web App + Hosted HTML & Excel Reports
+    name: Merge All Test Suites & Deploy Web + Complete Excel Reports
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/latest/execution-report.html
+      url: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/index.html
 
     steps:
       - name: Checkout Repository
@@ -54,26 +54,69 @@ jobs:
           npm run build
           cp dist/index.html dist/404.html
 
-      - name: Download Reports Artifact from Triggering Workflow Run
+      - name: Download Latest Selenium, Load & Security Reports + Latest Appium Reports
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p /tmp/merged-web /tmp/merged-android "Test Results/Excel" "Test Results/Load" "Test Results/HTML" "Test Results/Screenshots" "Test Results/Logs" "Test Results/Summary" "Vulnerability Test Results/.scan"
+
+          WEB_RUN_ID=$(gh run list --repo "$REPO" --branch main --workflow "deploy-and-test.yml" --status success --limit 1 --json databaseId -q '.[0].databaseId' || true)
+          if [ -n "$WEB_RUN_ID" ] && [ "$WEB_RUN_ID" != "null" ]; then
+            echo "Downloading complete-testing-excel-reports from Deploy Web run $WEB_RUN_ID"
+            gh run download "$WEB_RUN_ID" --repo "$REPO" --name complete-testing-excel-reports --dir /tmp/merged-web || true
+            cp -R /tmp/merged-web/* . || true
+          fi
+
+          APP_RUN_ID=$(gh run list --repo "$REPO" --branch main --workflow "android-e2e.yml" --status success --limit 1 --json databaseId -q '.[0].databaseId' || true)
+          if [ -n "$APP_RUN_ID" ] && [ "$APP_RUN_ID" != "null" ]; then
+            echo "Downloading android-appium-e2e-reports from Android Appium run $APP_RUN_ID"
+            gh run download "$APP_RUN_ID" --repo "$REPO" --name android-appium-e2e-reports --dir /tmp/merged-android || true
+            cp -R /tmp/merged-android/* "Test Results/" || true
+          fi
+
+      - name: Overlay Current Triggering Run Artifacts (if workflow_run)
         if: github.event_name == 'workflow_run'
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           run-id: ${{ github.event.workflow_run.id }}
-          path: .
+          path: /tmp/trigger-run
 
-      - name: Flatten Downloaded Artifact Subfolder if Nested
+      - name: Merge Triggering Artifacts Into Unified Workspace
         run: |
-          if [ -d "complete-testing-excel-reports" ]; then
-            cp -R complete-testing-excel-reports/* . || true
-            rm -rf complete-testing-excel-reports
+          if [ -d "/tmp/trigger-run/complete-testing-excel-reports" ]; then
+            cp -R /tmp/trigger-run/complete-testing-excel-reports/* . || true
           fi
-          if [ -d "android-appium-e2e-reports" ]; then
-            mkdir -p "Test Results"
-            cp -R android-appium-e2e-reports/* "Test Results/" || true
-            rm -rf android-appium-e2e-reports
+          if [ -d "/tmp/trigger-run/android-appium-e2e-reports" ]; then
+            cp -R /tmp/trigger-run/android-appium-e2e-reports/* "Test Results/" || true
           fi
+
+      - name: Regenerate Unified Master Excel Report (Security + Selenium 325 + Appium 310 + Load 100-VU)
+        run: |
+          node scripts/security/detect_stack.mjs
+          node scripts/security/discover_endpoints.mjs
+          node scripts/security/dependency_scan.mjs
+          node scripts/security/sast_scan.mjs
+          node scripts/security/generate_reports.mjs
+          node scripts/generate_master_excel.mjs
+
+      - name: Upload Unified Complete Testing & Excel Reports Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: all-completed-testing-excel-reports
+          path: |
+            Test Results/Excel/
+            Test Results/Load/
+            Test Results/HTML/
+            Test Results/Screenshots/
+            Test Results/Logs/
+            Test Results/Summary/
+            Vulnerability Test Results/
+          retention-days: 30
+          if-no-files-found: warn
 
       - name: Restore Historical Build Reports Cache
         uses: actions/cache@v4
@@ -102,18 +145,14 @@ jobs:
       - name: Deploy Web App & Reports to GitHub Pages
         uses: actions/deploy-pages@v4
 
-      - name: Publish Live Links to Job Summary
+      - name: Publish Unified Summary
         run: |
-          WEB_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
-          REPORT_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/latest/execution-report.html"
-          PORTAL_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/index.html"
-          {
-            echo "# AgriConnect AI — Hosted Web & Test Reports Summary"
-            echo ""
-            echo "- **Live Web App URL:** $WEB_URL"
-            echo "- **Live HTML Report URL:** $REPORT_URL"
-            echo "- **Reports & Excel Downloads Portal:** $PORTAL_URL"
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ -f "Test Results/Summary/summary.md" ]; then
-            cat "Test Results/Summary/summary.md" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          node -e "
+            const fs = require('fs');
+            const sel = fs.existsSync('Test Results/Summary/selenium-results.json') ? JSON.parse(fs.readFileSync('Test Results/Summary/selenium-results.json','utf8')).summary : null;
+            const app = fs.existsSync('Test Results/Summary/appium-results.json') ? JSON.parse(fs.readFileSync('Test Results/Summary/appium-results.json','utf8')).summary : null;
+            const load = fs.existsSync('Test Results/Load/baseline-load-results.json') ? JSON.parse(fs.readFileSync('Test Results/Load/baseline-load-results.json','utf8')) : null;
+            console.log('Selenium Summary:', sel);
+            console.log('Appium Summary:', app);
+            console.log('Load Summary:', load ? (load.rps + ' req/s, errors=' + load.network_errors) : null);
+          "

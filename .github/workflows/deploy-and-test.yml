@@ -195,11 +195,17 @@ jobs:
           path: |
             Test Results/Excel/AgriConnect_Complete_Testing_Report.xlsx
             Test Results/Excel/Automation_Test_Report.xlsx
+            Test Results/Excel/Selenium_Automation_Test_Report.xlsx
             Test Results/Load/Baseline_Load_Test_Report.xlsx
+            Test Results/Load/baseline-load-results.json
+            Test Results/Load/baseline-load-summary.md
             Test Results/HTML/execution-report.html
+            Test Results/HTML/selenium-execution-report.html
             Test Results/Screenshots/
             Test Results/Logs/
             Test Results/Summary/summary.md
+            Test Results/Summary/selenium-results.json
+            Vulnerability Test Results/.scan/
             Vulnerability Test Results/findings.xlsx
             Vulnerability Test Results/endpoint-inventory.xlsx
             Vulnerability Test Results/security-review.md

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { getReportUrl, PATHS } from '../config/capabilities.js';
 import { writeAppiumHtmlReport } from './htmlReporter.js';
@@ -24,12 +25,21 @@ export function generateAppiumReports(results) {
   };
 
   const excelPath = path.join(PATHS.excelDir, 'Automation_Test_Report.xlsx');
+  const namedExcelPath = path.join(PATHS.excelDir, 'Appium_Automation_Test_Report.xlsx');
   const htmlPath = path.join(PATHS.htmlDir, 'execution-report.html');
+  const namedHtmlPath = path.join(PATHS.htmlDir, 'appium-execution-report.html');
   const summaryPath = path.join(PATHS.summaryDir, 'summary.md');
+  const jsonPath = path.join(PATHS.summaryDir, 'appium-results.json');
 
   writeAppiumExcelReport(excelPath, summary, results);
-  writeAppiumHtmlReport(htmlPath, summary, results);
-  writeAppiumSummaryReport(summaryPath, summary, results);
+  fs.copyFileSync(excelPath, namedExcelPath);
 
-  return { summary, excelPath, htmlPath, summaryPath };
+  writeAppiumHtmlReport(htmlPath, summary, results);
+  fs.copyFileSync(htmlPath, namedHtmlPath);
+
+  writeAppiumSummaryReport(summaryPath, summary, results);
+  fs.mkdirSync(path.dirname(jsonPath), { recursive: true });
+  fs.writeFileSync(jsonPath, JSON.stringify({ summary, results }, null, 2));
+
+  return { summary, excelPath, namedExcelPath, htmlPath, summaryPath, jsonPath };
 }
