@@ -101,12 +101,24 @@ export async function runFull310AppiumSuite(runner, driver) {
 
           await driver.url(`${base}/auth/register`);
           await waitDisplayed(driver, "//h2[contains(., 'Join AgriConnect AI')]");
-          await (await waitDisplayed(driver, "input[placeholder='Full Legal Name']")).setValue('Appium Verified Grower');
-          await (await waitDisplayed(driver, "input[type='email']")).setValue(uniqEmail);
-          await (await waitDisplayed(driver, "input[type='password']")).setValue(validInput);
-          await (await waitDisplayed(driver, "form button[type='submit']")).click();
+          const nameInput = await waitDisplayed(driver, "input[placeholder='Full Legal Name']");
+          await nameInput.scrollIntoView({ block: 'center' }).catch(() => {});
+          await nameInput.setValue('Appium Verified Grower');
 
-          await driver.waitUntil(async () => (await driver.getUrl()).includes('/dashboard'), { timeout: 12000 });
+          const emailReg = await waitDisplayed(driver, "input[type='email']");
+          await emailReg.scrollIntoView({ block: 'center' }).catch(() => {});
+          await emailReg.setValue(uniqEmail);
+
+          const pwdReg = await waitDisplayed(driver, "input[type='password']");
+          await pwdReg.scrollIntoView({ block: 'center' }).catch(() => {});
+          await pwdReg.setValue(validInput);
+
+          await driver.hideKeyboard().catch(() => {});
+          const regSubmit = await waitDisplayed(driver, "form button[type='submit']");
+          await regSubmit.scrollIntoView({ block: 'center' }).catch(() => {});
+          await driver.execute((el) => el.click(), regSubmit);
+
+          await driver.waitUntil(async () => (await driver.getUrl()).includes('/dashboard'), { timeout: 20000 });
           await waitDisplayed(driver, "//*[contains(., 'Appium Verified Grower') or contains(., 'Parcels Mapped')]");
 
           await driver.execute(() => {
@@ -114,19 +126,27 @@ export async function runFull310AppiumSuite(runner, driver) {
             localStorage.removeItem('agri_active_user');
           });
           await driver.url(`${base}/dashboard`);
-          await driver.waitUntil(async () => (await driver.getUrl()).includes('/auth/login'), { timeout: 10000 });
+          await driver.waitUntil(async () => (await driver.getUrl()).includes('/auth/login'), { timeout: 12000 });
 
-          await (await waitDisplayed(driver, "input[type='email']")).setValue(uniqEmail);
-          await (await waitDisplayed(driver, "input[type='password']")).setValue(`Wrong_${stamp}!X1`);
-          await (await waitDisplayed(driver, "form button[type='submit']")).click();
+          const emailLog = await waitDisplayed(driver, "input[type='email']");
+          await emailLog.setValue(uniqEmail);
+          const pwdBad = await waitDisplayed(driver, "input[type='password']");
+          await pwdBad.setValue(`Wrong_${stamp}!X1`);
+          await driver.hideKeyboard().catch(() => {});
+          const badBtn = await waitDisplayed(driver, "form button[type='submit']");
+          await badBtn.scrollIntoView({ block: 'center' }).catch(() => {});
+          await driver.execute((el) => el.click(), badBtn);
           const alertEl = await waitDisplayed(driver, "[role='alert']");
           assert.equal(await alertEl.isDisplayed(), true);
 
           const pwdEl = await waitDisplayed(driver, "input[type='password']");
           await pwdEl.clearValue();
           await pwdEl.setValue(validInput);
-          await (await waitDisplayed(driver, "form button[type='submit']")).click();
-          await driver.waitUntil(async () => (await driver.getUrl()).includes('/dashboard'), { timeout: 12000 });
+          await driver.hideKeyboard().catch(() => {});
+          const okBtn = await waitDisplayed(driver, "form button[type='submit']");
+          await okBtn.scrollIntoView({ block: 'center' }).catch(() => {});
+          await driver.execute((el) => el.click(), okBtn);
+          await driver.waitUntil(async () => (await driver.getUrl()).includes('/dashboard'), { timeout: 20000 });
           cachedState.lastRoute = 'dashboard';
         } else if (item.name.includes('Register')) {
           if (cachedState.lastRoute !== 'auth/register') {

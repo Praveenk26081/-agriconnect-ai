@@ -155,4 +155,19 @@ jobs:
             console.log('Selenium Summary:', sel);
             console.log('Appium Summary:', app);
             console.log('Load Summary:', load ? (load.rps + ' req/s, errors=' + load.network_errors) : null);
+            const lines = [
+              '# Complete Testing & Excel Reports Summary',
+              '',
+              '| Suite | Passed | Failed | Skipped | Total |',
+              '| :--- | :---: | :---: | :---: | :---: |',
+              sel ? ('| **Selenium Live Web E2E** | ' + sel.passed + ' | ' + sel.failed + ' | ' + sel.skipped + ' | ' + sel.total + ' |') : '| **Selenium Live Web E2E** | 0 | 0 | 0 | PENDING |',
+              app ? ('| **Appium Android APK E2E** | ' + app.passed + ' | ' + app.failed + ' | ' + app.skipped + ' | ' + app.total + ' |') : '| **Appium Android APK E2E** | 0 | 0 | 0 | PENDING |',
+              load ? ('| **Baseline Load Test (100 VUs / 60s)** | ' + load.rps + ' req/s | ' + load.network_errors + ' err | 0 | ' + load.total_requests + ' reqs |') : '| **Baseline Load Test** | - | - | - | PENDING |',
+              '',
+              '- Live Reports Portal: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/index.html',
+              '- Complete Master Excel: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/latest/excel/AgriConnect_Complete_Testing_Report.xlsx',
+            ];
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+            }
           "
