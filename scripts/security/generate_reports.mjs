@@ -17,6 +17,7 @@ import { build300TestCases } from './lib/test_cases_builder.mjs';
 
 const args = process.argv.slice(2);
 const failOnCritical = args.includes('--fail-on-critical');
+const skipGhSummary = args.includes('--no-gh-summary');
 const positional = args.filter((a) => !a.startsWith('--'));
 const rootDir = path.resolve(positional[0] || process.cwd());
 const outDir = path.join(rootDir, 'Vulnerability Test Results');
@@ -432,7 +433,7 @@ console.log(`Reports generated in ${outDir}`);
 console.log(`Summary -> Critical: ${counts.Critical}, High: ${counts.High}, Medium: ${counts.Medium}, Low: ${counts.Low}, Score: ${securityScore}/100`);
 
 // Write GitHub Actions Job Summary if GITHUB_STEP_SUMMARY is set
-if (process.env.GITHUB_STEP_SUMMARY) {
+if (!skipGhSummary && process.env.GITHUB_STEP_SUMMARY) {
   const ghSummary = [
     '## Automated Security Review Summary',
     '',

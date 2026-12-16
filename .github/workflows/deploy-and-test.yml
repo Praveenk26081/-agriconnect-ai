@@ -150,7 +150,7 @@ jobs:
           node scripts/security/dependency_scan.mjs
           node scripts/security/sast_scan.mjs
           node scripts/security/dast_check.mjs http://127.0.0.1:8000
-          node scripts/security/generate_reports.mjs
+          node scripts/security/generate_reports.mjs --no-gh-summary
 
       - name: Run Baseline Load Test (100 Virtual Users / 60s) -> Excel
         env:
@@ -186,6 +186,29 @@ jobs:
 
       - name: Generate Consolidated Master Excel Workbook (All Suites)
         run: node scripts/generate_master_excel.mjs
+
+      - name: Publish Live GitHub Pages E2E & Load Summary
+        if: always()
+        env:
+          LIVE_URL: ${{ steps.verify_pages.outputs.base_url }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const url = process.env.LIVE_URL || 'https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/';
+            const sel = fs.existsSync('Test Results/Summary/selenium-results.json') ? JSON.parse(fs.readFileSync('Test Results/Summary/selenium-results.json','utf8')).summary : null;
+            const load = fs.existsSync('Test Results/Load/baseline-load-results.json') ? JSON.parse(fs.readFileSync('Test Results/Load/baseline-load-results.json','utf8')) : null;
+            const lines = [
+              '# Live GitHub Pages E2E & Load Summary',
+              '',
+              '- **Live Website URL:** ' + url,
+              '- **Reports Portal:** ' + url + 'reports/index.html',
+              sel ? ('- **Selenium E2E:** ' + sel.passed + ' / ' + sel.total + ' PASSED (' + sel.passPercentage + '%, Failed: ' + sel.failed + ')') : '- **Selenium E2E:** Not executed',
+              load ? ('- **Baseline Load Test (100 VUs / 60s):** ' + load.rps + ' req/sec (' + load.total_requests + ' requests, ' + load.network_errors + ' errors)') : '- **Baseline Load Test:** Not executed',
+            ];
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
+            }
+          "
 
       - name: Upload All Excel, HTML, Screenshot & Log Artifacts
         if: always()

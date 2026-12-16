@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/index.html
+      url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout Repository
@@ -99,7 +99,7 @@ jobs:
           node scripts/security/discover_endpoints.mjs
           node scripts/security/dependency_scan.mjs
           node scripts/security/sast_scan.mjs
-          node scripts/security/generate_reports.mjs
+          node scripts/security/generate_reports.mjs --no-gh-summary
           node scripts/generate_master_excel.mjs
 
       - name: Upload Unified Complete Testing & Excel Reports Artifact
@@ -143,29 +143,38 @@ jobs:
         run: sleep 10
 
       - name: Deploy Web App & Reports to GitHub Pages
+        id: deployment
         uses: actions/deploy-pages@v4
 
       - name: Publish Unified Summary
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           node -e "
             const fs = require('fs');
             const sel = fs.existsSync('Test Results/Summary/selenium-results.json') ? JSON.parse(fs.readFileSync('Test Results/Summary/selenium-results.json','utf8')).summary : null;
             const app = fs.existsSync('Test Results/Summary/appium-results.json') ? JSON.parse(fs.readFileSync('Test Results/Summary/appium-results.json','utf8')).summary : null;
             const load = fs.existsSync('Test Results/Load/baseline-load-results.json') ? JSON.parse(fs.readFileSync('Test Results/Load/baseline-load-results.json','utf8')) : null;
+            const siteUrl = process.env.SITE_URL || 'https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/';
+            const baseUrl = siteUrl.endsWith('/') ? siteUrl : siteUrl + '/';
+            console.log('Live Website URL:', baseUrl);
             console.log('Selenium Summary:', sel);
             console.log('Appium Summary:', app);
             console.log('Load Summary:', load ? (load.rps + ' req/s, errors=' + load.network_errors) : null);
             const lines = [
-              '# Complete Testing & Excel Reports Summary',
+              '# AgriConnect AI — Live Website & Complete Testing Summary',
+              '',
+              '- **Live Website URL:** ' + baseUrl,
+              '- **Live Reports & Excel Portal:** ' + baseUrl + 'reports/index.html',
+              '- **Complete Master Excel (.xlsx):** ' + baseUrl + 'reports/latest/excel/AgriConnect_Complete_Testing_Report.xlsx',
+              '- **Selenium HTML Report:** ' + baseUrl + 'reports/latest/selenium-execution-report.html',
+              '- **Appium HTML Report:** ' + baseUrl + 'reports/latest/appium-execution-report.html',
               '',
               '| Suite | Passed | Failed | Skipped | Total |',
               '| :--- | :---: | :---: | :---: | :---: |',
               sel ? ('| **Selenium Live Web E2E** | ' + sel.passed + ' | ' + sel.failed + ' | ' + sel.skipped + ' | ' + sel.total + ' |') : '| **Selenium Live Web E2E** | 0 | 0 | 0 | PENDING |',
               app ? ('| **Appium Android APK E2E** | ' + app.passed + ' | ' + app.failed + ' | ' + app.skipped + ' | ' + app.total + ' |') : '| **Appium Android APK E2E** | 0 | 0 | 0 | PENDING |',
               load ? ('| **Baseline Load Test (100 VUs / 60s)** | ' + load.rps + ' req/s | ' + load.network_errors + ' err | 0 | ' + load.total_requests + ' reqs |') : '| **Baseline Load Test** | - | - | - | PENDING |',
-              '',
-              '- Live Reports Portal: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/index.html',
-              '- Complete Master Excel: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/reports/latest/excel/AgriConnect_Complete_Testing_Report.xlsx',
             ];
             if (process.env.GITHUB_STEP_SUMMARY) {
               fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
